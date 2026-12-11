@@ -4,23 +4,25 @@ export type CardId = 'shield' | 'navi' | 'discount' | 'boost' | 'guard';
 export type Band = 'small' | 'mid' | 'big';
 export type Tile =
   | { kind: 'land'; name: string; color: number; price: number }
+  | { kind: 'spot'; name: string; price: number }
   | { kind: 'event'; name: string }
   | { kind: 'start' | 'sky' | 'fest' | 'onsen'; name: string };
 
 export const RULES = {
   startCash: 200,
-  seatBonus: [0, 24, 36, 48], // 後の番ほど初期資金を少し上乗せ（先手有利を消す）
-  salary: 36,
+  seatBonus: [0, 16, 40, 64], // 後の番ほど初期資金を少し上乗せ（先手有利を消す）
+  salary: 46,
   maxRounds: 15,
   winFromRound: 3,
   build: [1, 0.6, 0.9, 1.4, 2.0], // 土地代に対する倍率（更地, レジデンス, オフィス, スカイタワー, ランドマーク）
   toll: [0.35, 0.9, 2.0, 3.8, 6.5],
-  takeover: 1.5,
+  takeover: 1.3,
   takeoverLandmark: 2.5,
   sell: 0.8,
   discount: 0.7,
   boost: 1.5,
   hand: 2,
+  spotToll: 10, // 名所1つの通行料。持っている名所の数で 2倍→4倍→8倍
 };
 export const LEVELS = ['更地', 'レジデンス', 'オフィス', 'スカイタワー', 'ランドマーク'];
 export interface CharDef { name: string; job: string; skill: string; build: number; income: number; toll: number; salary: number; take: number; aim: number }
@@ -53,12 +55,19 @@ export const EVENTS = [
 ] as const;
 const L = (name: string, color: number, price: number): Tile => ({ kind: 'land', name, color, price });
 const EV: Tile = { kind: 'event', name: 'イベント' };
+const SP = (name: string): Tile => ({ kind: 'spot', name, price: 8 });
+// 1辺 = 角 + 土地2 + イベント + 名所 + イベント + 土地2
 export const TILES: Tile[] = [
-  { kind: 'start', name: 'START' }, L('ハノイ', 0, 12), L('マニラ', 0, 13), EV, L('バンコク', 1, 15), L('ムンバイ', 1, 16),
-  { kind: 'sky', name: 'スカイポート' }, L('カイロ', 2, 18), L('イスタンブール', 2, 20), EV, L('アテネ', 3, 22), L('リスボン', 3, 24),
-  { kind: 'fest', name: 'フェス広場' }, L('リオ', 4, 26), L('バンクーバー', 4, 28), EV, L('シドニー', 5, 30), L('ドバイ', 5, 32),
-  { kind: 'onsen', name: '雲の温泉' }, L('ロンドン', 6, 35), L('パリ', 6, 38), EV, L('ニューヨーク', 7, 42), L('東京', 7, 46),
+  { kind: 'start', name: 'START' }, L('ハノイ', 0, 12), L('マニラ', 0, 13), EV, SP('風車の丘'), EV, L('バンコク', 1, 15), L('ムンバイ', 1, 16),
+  { kind: 'sky', name: 'スカイポート' }, L('カイロ', 2, 18), L('イスタンブール', 2, 20), EV, SP('灯台岬'), EV, L('アテネ', 3, 22), L('リスボン', 3, 24),
+  { kind: 'fest', name: 'フェス広場' }, L('リオ', 4, 26), L('バンクーバー', 4, 28), EV, SP('虹の滝'), EV, L('シドニー', 5, 30), L('ドバイ', 5, 32),
+  { kind: 'onsen', name: '雲の温泉' }, L('ロンドン', 6, 35), L('パリ', 6, 38), EV, SP('星見の塔'), EV, L('ニューヨーク', 7, 42), L('東京', 7, 46),
 ];
+export const N = TILES.length, SIDE = N / 4;
 export const LANDS = TILES.map((t, i) => (t.kind === 'land' ? i : -1)).filter(i => i >= 0);
+export const SPOTS = TILES.map((t, i) => (t.kind === 'spot' ? i : -1)).filter(i => i >= 0);
+/** 持ち主がつくマス（土地＋名所） */
+export const OWNABLE = TILES.map((t, i) => (t.kind === 'land' || t.kind === 'spot' ? i : -1)).filter(i => i >= 0);
 export const GROUPS = Array.from({ length: 8 }, (_, c) => LANDS.filter(i => (TILES[i] as any).color === c));
-export const LINES = Array.from({ length: 4 }, (_, s) => LANDS.filter(i => Math.floor(i / 6) === s));
+export const LINES = Array.from({ length: 4 }, (_, s) => LANDS.filter(i => Math.floor(i / SIDE) === s));
+export const isCorner = (i: number) => i % SIDE === 0;

@@ -1,7 +1,7 @@
 // 名場面の自動動画。試合の記録から一番盛り上がった番を選び、縦長15秒前後の動画にする。
 import type { World } from './gfx/world.ts';
 import { OWNER, local } from './gfx/models.ts';
-import { TILES, CARDS, LANDS, RULES } from './engine/data.ts';
+import { TILES, CARDS, OWNABLE, RULES } from './engine/data.ts';
 import type { CardId, CharId } from './engine/data.ts';
 import type { Ev, State } from './engine/engine.ts';
 import { assets } from './engine/engine.ts';
@@ -22,7 +22,7 @@ export function pickMoment(tape: Tape[], final: State, names: string[], me: numb
   tape.forEach((t, k) => {
     for (const e of t.events) {
       let sc = 0, kind = '', hl = '';
-      if (e.e === 'over' && (e.reason === 'line' || e.reason === 'triple')) { sc = 130; kind = 'mono'; hl = `${names[e.winner]}、${e.reason === 'line' ? 'ライン独占' : 'トリプル独占'}で勝利！`; }
+      if (e.e === 'over' && (e.reason === 'line' || e.reason === 'triple')) { sc = 200; kind = 'mono'; hl = `${names[e.winner]}、${e.reason === 'line' ? 'ライン独占' : 'トリプル独占'}で勝利！`; }
       else if (e.e === 'takeover') { const blocked = t.before.reach[e.from]?.includes(e.tile); sc = Math.min(110, 70 + e.cost / 5) + (blocked ? 40 : 0) + (t.events.some(x => x.e === 'group') ? 20 : 0); kind = 'take'; hl = blocked ? `${names[e.p]}、${names[e.from]}のリーチを買収で阻止！` : `${names[e.p]}が${names[e.from]}の${city(e.tile)}を${e.cost}万で買収！`; }
       else if (e.e === 'bankrupt') { const toll = t.events.find(x => x.e === 'toll'); sc = 125; kind = 'bust'; hl = `${names[e.p]}、破産…${toll ? `（${names[e.by]}の${city(toll.tile)}で通行料${toll.due}万）` : ''}`; }
       else if (e.e === 'build' && e.level === 4) { sc = 55; kind = 'land'; hl = `${names[e.p]}が${city(e.tile)}にランドマーク！`; }
@@ -68,7 +68,7 @@ export async function film(c: ClipCtx, out: HTMLCanvasElement, onTick: (sec: num
   try { await (document as any).fonts?.load?.(`400 40px "Dela Gothic One"`, '買収リーチ破産独占名場面'); } catch { /* 文字は代わりの書体で出る */ }
   // 盤面を、その番の始まりの状態にする
   W.reset(chars, looks); W.setTheme(c.theme); W.mark([], '', 'reach'); W.mark([], '', 'fest'); W.mark([], '', 'pick');
-  for (const i of LANDS) { const l = start.lands[i]; W.setTile(i, l.owner, l.level); }
+  for (const i of OWNABLE) { const l = start.lands[i]; W.setTile(i, l.owner, l.level); }
   start.players.forEach((p, i) => { if (p.bankrupt) { W.pawns[i].out = true; W.pawns[i].root.show = false; } else W.syncPawn(i, p.pos); });
   const reachTiles = start.reach.flatMap((r, i) => r.map(t => ({ t, i }))); if (reachTiles.length) W.mark(reachTiles.map(r => r.t), OWNER[reachTiles[0].i], 'reach'); if (start.festival !== null) W.mark([start.festival], '#ff8ad0', 'fest');
   W.panelH = 92; W.orbit = false; W.userYaw = 0; W.userZoom = 1; W.overview(1.05); W.cur = { ...W.want, target: [...W.want.target] as any }; W.want.yaw += 0.25; W.ease = 0.9; clock.speed = 1;
@@ -141,7 +141,7 @@ export async function film(c: ClipCtx, out: HTMLCanvasElement, onTick: (sec: num
         case 'shield': W.sparkle(i, '#4db8f0'); await cap('バリアで通行料なし！', 1); break;
         case 'sell': await W.collapse(e.tile); await cap(`${city(e.tile)}を売却`, 0.7); break;
         case 'takeover': sfx.cut(); await cut('take', i, '買収！', `${names[i]}が${names[e.from]}の${city(e.tile)}を${e.cost}万で奪った`, 'fierce'); W.mood(i, 'happy', 3); W.mood(e.from, 'sad', 3); await W.capture(e.tile, i); if (W.tiles[e.tile].level === 4) await landFx(W, looks[i]?.land, e.tile, true); break;
-        case 'bankrupt': sfx.bust(); await cut('bust', i, '破産…', `${names[i]}はゲームオーバー`, 'sad', 2); await Promise.all(LANDS.filter(t => W.tiles[t].owner === i).map(t => W.collapse(t))); await W.leave(i); break;
+        case 'bankrupt': sfx.bust(); await cut('bust', i, '破産…', `${names[i]}はゲームオーバー`, 'sad', 2); await Promise.all(OWNABLE.filter(t => W.tiles[t].owner === i).map(t => W.collapse(t))); await W.leave(i); break;
         case 'reach': sfx.alarm(); W.mark(e.tiles, OWNER[i], 'reach'); W.overview(); await cut('reach', i, 'リーチ！', `${names[i]}は${e.tiles.slice(0, 2).map(city).join('か')}を取れば勝ち`, 'happy', 1.8); break;
         case 'festival': W.mark([e.tile], '#ff8ad0', 'fest'); W.confetti(local(e.tile, 0, 0, 0.6), 40); sfx.done(); await cap(`${city(e.tile)}でフェス！`, 1); break;
         case 'sky': await cap('次の番は気球で好きなマスへ', 0.9); break;

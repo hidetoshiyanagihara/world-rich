@@ -80,3 +80,4 @@ button{font:inherit;font-weight:800;color:inherit;border:0;cursor:pointer;touch-
 @media(min-width:700px){#title,.scr{padding-top:5vh}.logo b{font-size:88px}}
 @media(max-height:700px){.logo b{font-size:52px}.ch svg{width:58px}.cap svg{width:150px}}
 @media(prefers-reduced-motion:reduce){#cut .bn::before,.pt .hd,#reach div{animation:none!important}}
+.pill.sp{border-color:#ffd23d}.pill .st{font:900 12px/1 var(--f);font-style:normal;color:#ffe14d;margin-right:2px;text-shadow:0 1px 0 rgba(0,0,0,.35)}

@@ -1,6 +1,6 @@
 import { Geo, hex, mixc } from './gl.ts';
 import type { V3 } from './gl.ts';
-import { TILES } from '../engine/data.ts';
+import { TILES, SIDE, RULES, isCorner } from '../engine/data.ts';
 import type { CharId } from '../engine/data.ts';
 import { CH, DICE } from '../look.ts';
 import type { Look, LandStyle } from '../look.ts';
@@ -9,12 +9,13 @@ export const GROUP = ['#a9744a', '#56b9e8', '#ef7fa6', '#f07f2e', '#3aae5c', '#1
 export const OWNER = ['#ee3f3a', '#2478e6', '#f5a700', '#8a47d6'];
 let sd = 7; export const rnd = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296); const rr = (a: number, b: number) => a + rnd() * (b - a);
 const GRASS = '#7cc957', GOLD = '#e9b13a';
+export const SPOT_C = '#e9a51f';
 
 // ---- 盤の座標 ----
-export const HALF = 4.35, MID = 3.55;
-export function tilePos(i: number): V3 { const s = Math.floor(i / 6), k = i % 6, a = k === 0 ? 0 : 0.8 + 1.1 * (k - 0.5); return [[MID - a, 0, MID], [-MID, 0, MID - a], [-MID + a, 0, -MID], [MID, 0, -MID + a]][s] as V3; }
+export const HALF = 5.45, MID = 4.65;
+export function tilePos(i: number): V3 { const s = Math.floor(i / SIDE), k = i % SIDE, a = k === 0 ? 0 : 0.8 + 1.1 * (k - 0.5); return [[MID - a, 0, MID], [-MID, 0, MID - a], [-MID + a, 0, -MID], [MID, 0, -MID + a]][s] as V3; }
 /** 土地の手前（+z側）が必ずカメラ側を向く */
-export const tileRot = (i: number) => (i % 6 === 0 ? 0 : Math.floor(i / 6) % 2 === 0 ? 0 : Math.PI / 2);
+export const tileRot = (i: number) => (isCorner(i) ? 0 : Math.floor(i / SIDE) % 2 === 0 ? 0 : Math.PI / 2);
 export function local(i: number, x: number, z: number, y = 0): V3 { const p = tilePos(i), r = tileRot(i), c = Math.cos(r), s = Math.sin(r); return [p[0] + x * c + z * s, y, p[2] - x * s + z * c]; }
 
 // ---- 島と景色 ----
@@ -34,18 +35,18 @@ function tree(g: Geo, x: number, z: number, s: number, kind: number, y = 0) {
   });
 }
 export function island(g: Geo) {
-  rock(g, 5.55, 7.2, 5, 44);
+  rock(g, 6.65, 7.6, 5, 52);
   // 盤の台座（道の下）と中央広場
-  g.slab(0, 0, 9.0, 9.0, 0.5, [[0, 0], [0.1, 0], [0.14, 0.04]], { c: '#d9c7a0' }, { c: '#e6d6b0' });
-  g.slab(0, 0, 5.15, 5.15, 0.45, [[0.1, 0], [0.22, 0.03]], { c: '#4d9d3c' }, { c: '#6fc04b' });
-  g.slab(0, 0, 4.75, 4.75, 0.4, [[0.22, 0], [0.232, 0.01]], { c: '#82cf5a' });
-  g.cyl(0, 0.232, 0, 2.0, 0.03, { c: '#c9663f' }, 48); g.cyl(0, 0.262, 0, 1.86, 0.012, { c: '#f2d9a6' }, 48); g.cyl(0, 0.274, 0, 1.34, 0.01, { c: '#e9c27a' }, 48);
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 1.0 : 1.8, w = i % 4 === 0 ? 0.2 : 0.12; g.rot([0, 0.29, 0], [0, a, 0], () => g.tri([-w, 0, 0.5], [w, 0, 0.5], [0, 0, r], { c: i % 2 ? '#d88a4c' : '#c9663f' })); }
-  for (const [x, z] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { tree(g, x * 2.05, z * 2.05, 0.75, 2, 0.23); g.slab(x * 2.05, z * 2.05, 0.6, 0.6, 0.2, [[0.23, 0], [0.31, 0.03]], { c: '#e8dcc2' }, { c: '#5aa63e' }); }
+  g.slab(0, 0, 11.2, 11.2, 0.5, [[0, 0], [0.1, 0], [0.14, 0.04]], { c: '#d9c7a0' }, { c: '#e6d6b0' });
+  g.slab(0, 0, 7.35, 7.35, 0.45, [[0.1, 0], [0.22, 0.03]], { c: '#4d9d3c' }, { c: '#6fc04b' });
+  g.slab(0, 0, 6.95, 6.95, 0.4, [[0.22, 0], [0.232, 0.01]], { c: '#82cf5a' });
+  g.cyl(0, 0.232, 0, 2.4, 0.03, { c: '#c9663f' }, 56); g.cyl(0, 0.262, 0, 2.26, 0.012, { c: '#f2d9a6' }, 56); g.cyl(0, 0.274, 0, 1.6, 0.01, { c: '#e9c27a' }, 56);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 1.2 : 2.15, w = i % 4 === 0 ? 0.2 : 0.12; g.rot([0, 0.29, 0], [0, a, 0], () => g.tri([-w, 0, 0.5], [w, 0, 0.5], [0, 0, r], { c: i % 2 ? '#d88a4c' : '#c9663f' })); }
+  for (const [x, z] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { tree(g, x * 2.75, z * 2.75, 0.85, 2, 0.23); g.slab(x * 2.75, z * 2.75, 0.6, 0.6, 0.2, [[0.23, 0], [0.31, 0.03]], { c: '#e8dcc2' }, { c: '#5aa63e' }); }
   // 島のふち
-  for (let i = 0; i < 46; i++) { const a = rr(0, Math.PI * 2), c = Math.cos(a), s = Math.sin(a), sup = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2, r = rr(4.75, 5.35), x = c * sup * r, z = s * sup * r; const near = x + z > 2; if (Math.abs(x + 1.6) < 0.8 && z > 4) continue; if (Math.abs(z + 1.2) < 0.8 && x > 4) continue; if (near) { g.ball(x, 0.05, z, rr(0.1, 0.17), { c: ['#4fae4a', '#63bb4d', '#3f9b45'][i % 3] }, 7); if (i % 2) g.ball(x + 0.1, 0.16, z, 0.05, { c: ['#ffd84d', '#ff7d9c', '#ffffff'][i % 3] }, 5); } else tree(g, x, z, rr(0.6, 1), i % 5 === 0 ? 2 : i % 2); }
+  for (let i = 0; i < 58; i++) { const a = rr(0, Math.PI * 2), c = Math.cos(a), s = Math.sin(a), sup = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2, r = rr(5.85, 6.45), x = c * sup * r, z = s * sup * r; const near = x + z > 2.5; if (Math.abs(x + 1.6) < 0.8 && z > 5) continue; if (Math.abs(z + 1.2) < 0.8 && x > 5) continue; if (near) { g.ball(x, 0.05, z, rr(0.1, 0.17), { c: ['#4fae4a', '#63bb4d', '#3f9b45'][i % 3] }, 7); if (i % 2) g.ball(x + 0.1, 0.16, z, 0.05, { c: ['#ffd84d', '#ff7d9c', '#ffffff'][i % 3] }, 5); } else tree(g, x, z, rr(0.6, 1), i % 5 === 0 ? 2 : i % 2); }
   // 滝の水源
-  g.slab(-1.6, 5.05, 1.25, 0.8, 0.35, [[0, 0], [0.07, 0.05]], { c: '#b9a88c' }, { c: '#69c6f0' }); g.slab(5.05, -1.2, 0.8, 1.25, 0.35, [[0, 0], [0.07, 0.05]], { c: '#b9a88c' }, { c: '#69c6f0' });
+  g.slab(-1.6, 6.15, 1.25, 0.8, 0.35, [[0, 0], [0.07, 0.05]], { c: '#b9a88c' }, { c: '#69c6f0' }); g.slab(6.15, -1.2, 0.8, 1.25, 0.35, [[0, 0], [0.07, 0.05]], { c: '#b9a88c' }, { c: '#69c6f0' });
   // 広場の地球儀
   g.slab(0, 0, 0.9, 0.9, 0.45, [[0.28, 0], [0.4, 0], [0.42, 0.04]], { c: '#f6efe0' }, { c: '#f6efe0' }, 6); g.cyl(0, 0.42, 0, 0.17, 0.2, { c: GOLD, m: 2 }, 14, 0.1);
 }
@@ -53,7 +54,7 @@ export function globe(g: Geo) { g.ball(0, 0, 0, 0.42, { c: '#2f95dd', m: 2 }, 24
 export function globeRing(g: Geo) { const p: [number, number][] = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i / 10 * Math.PI * 2; p.push([0.56 + Math.cos(a) * 0.035, Math.sin(a) * 0.035]); } g.lathe(0, 0, 0, p, 36, { c: GOLD, m: 2 }); }
 export function waterfalls(g: Geo) {
   const strip = (x: number, z: number, dx: number, dz: number, w: number, h: number, oy = 0) => { const n = 10; for (let i = 0; i < n; i++) { const f = (k: number): [number, number] => { const t = k / n; return [Math.min(0.5, t * 2.2) * 0.45 + 0.0, -(t ** 1.35) * h + 0.06 + oy]; }; const [o0, y0] = f(i), [o1, y1] = f(i + 1), ax = dz, az = -dx; const L = (o: number, y: number, s: number): V3 => [x + dx * o + ax * w * s, y, z + dz * o + az * w * s]; const q = (k: number) => ({ c: '#ffffff', m: 4, k }); g.quad(L(o1, y1, -1), L(o1, y1, 1), L(o0, y0, 1), L(o0, y0, -1), q(i / n), [0, (i + 1) * 0.3, 1, (i + 1) * 0.3, 1, i * 0.3, 0, i * 0.3]); } };
-  strip(-1.6, 5.3, 0, 1, 0.42, 9); strip(5.3, -1.2, 1, 0, 0.42, 9); strip(-12.5, -12.0, 0.7, 0.7, 0.4, 6, -1.5);
+  strip(-1.6, 6.4, 0, 1, 0.42, 9); strip(6.4, -1.2, 1, 0, 0.42, 9); strip(-12.5, -12.0, 0.7, 0.7, 0.4, 6, -1.5);
 }
 export function scenery(g: Geo) {
   // 遠くの山
@@ -72,19 +73,41 @@ export function plinth(g: Geo) {
 export function plate(g: Geo, i: number) {
   const t = TILES[i], cx = (i % 8) / 8, cy = 1 - (Math.floor(i / 8) + 1) / 4, u = 1 / 8, v = 1 / 4, e = 0.004;
   if (t.kind === 'land') { g.box(0, 0.36, 0.115, 0.96, 0.05, 0.13, { c: GROUP[t.color] }); const y = 0.395, w = 0.48, z0 = 0.2, z1 = 0.73, h = v * 0.552; g.quad([-w, y, z1], [w, y, z1], [w, y, z0], [-w, y, z0], { c: '#ffffff', m: 5 }, [cx + e, cy + e, cx + u - e, cy + e, cx + u - e, cy + h, cx + e, cy + h]); return; }
-  const corner = i % 6 === 0, w = corner ? 0.7 : 0.48, y = 0.39;
+  if (t.kind === 'spot') { g.box(0, 0.36, 0.115, 0.96, 0.05, 0.13, { c: SPOT_C }); const y = 0.395, w = 0.48, z0 = 0.2, z1 = 0.73, h = v * 0.552; g.quad([-w, y, z1], [w, y, z1], [w, y, z0], [-w, y, z0], { c: '#ffffff', m: 5 }, [cx + e, cy + e, cx + u - e, cy + e, cx + u - e, cy + h, cx + e, cy + h]); return; }
+  const corner = isCorner(i), w = corner ? 0.7 : 0.48, y = 0.39;
   if (corner) g.slab(0, 0, 1.52, 1.52, 0.22, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: { start: '#ff8a3d', sky: '#4aa8f0', fest: '#e8527f', onsen: '#3fb59b' }[t.kind as string]! }); else g.slab(0, 0, 1.04, 1.54, 0.1, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: '#6b58d6' });
   g.rot([0, 0, 0], [0, corner ? Math.PI / 4 : 0, 0], () => { const zz = corner ? 0 : 0.2, W = corner ? w * 0.82 : w; g.quad([-W, y, zz + W], [W, y, zz + W], [W, y, zz - W], [-W, y, zz - W], { c: '#ffffff', m: 7 }, [cx, cy, cx + u, cy, cx + u, cy + v, cx, cy + v]); });
 }
 export function props(g: Geo) {
   const C = (i: number, f: () => void) => g.at(tilePos(i), 0, 1, f);
   C(0, () => g.rot([0, 0.38, 0], [0, Math.PI / 4, 0], () => { for (const s of [-1, 1]) { g.cyl(s * 0.82, 0, -0.42, 0.06, 1.05, { c: '#ffffff' }, 10); g.ball(s * 0.82, 1.12, -0.42, 0.1, { c: GOLD, m: 2 }, 10); } g.box(0, 0.82, -0.42, 1.62, 0.26, 0.07, { c: '#ee4b3f' }); for (let i = 0; i < 8; i++) g.box(-0.7 + i * 0.2, 0.82, -0.38, 0.1, 0.07, 0.03, { c: i % 2 ? '#fff' + 'fff' : '#1d2b53' }); }));
-  C(12, () => g.rot([0, 0.38, 0], [0, Math.PI / 4, 0], () => { for (const s of [-1, 1]) g.cyl(s * 0.72, 0, -0.5, 0.045, 1.0, { c: '#8a5a38' }, 8); for (let i = 0; i < 6; i++) { const x = -0.6 + i * 0.24, y = 0.9 - Math.sin((i + 0.5) / 6 * Math.PI) * 0.2; g.ball(x, y, -0.5, 0.1, { c: ['#ff5a4d', '#ffc83d', '#4db8f0'][i % 3], m: 3 }, 10, 1.15); } }));
-  C(18, () => { g.cyl(0, 0.37, -0.32, 0.42, 0.06, { c: '#9b8d7a' }, 18); g.cyl(0, 0.43, -0.32, 0.34, 0.012, { c: '#9fe6ee', m: 3 }, 18); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; g.ball(Math.cos(a) * 0.4, 0.42, -0.32 + Math.sin(a) * 0.4, rr(0.08, 0.12), { c: ['#8d8174', '#a59a8b'][i % 2] }, 7, 0.8); } });
-  C(6, () => { g.cyl(-0.34, 0.37, -0.34, 0.36, 0.05, { c: '#ffffff' }, 24); g.cyl(-0.34, 0.42, -0.34, 0.27, 0.01, { c: '#2c7fd0' }, 24); });
+  C(2 * SIDE, () => g.rot([0, 0.38, 0], [0, Math.PI / 4, 0], () => { for (const s of [-1, 1]) g.cyl(s * 0.72, 0, -0.5, 0.045, 1.0, { c: '#8a5a38' }, 8); for (let i = 0; i < 6; i++) { const x = -0.6 + i * 0.24, y = 0.9 - Math.sin((i + 0.5) / 6 * Math.PI) * 0.2; g.ball(x, y, -0.5, 0.1, { c: ['#ff5a4d', '#ffc83d', '#4db8f0'][i % 3], m: 3 }, 10, 1.15); } }));
+  C(3 * SIDE, () => { g.cyl(0, 0.37, -0.32, 0.42, 0.06, { c: '#9b8d7a' }, 18); g.cyl(0, 0.43, -0.32, 0.34, 0.012, { c: '#9fe6ee', m: 3 }, 18); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; g.ball(Math.cos(a) * 0.4, 0.42, -0.32 + Math.sin(a) * 0.4, rr(0.08, 0.12), { c: ['#8d8174', '#a59a8b'][i % 2] }, 7, 0.8); } });
+  C(SIDE, () => { g.cyl(-0.34, 0.37, -0.34, 0.36, 0.05, { c: '#ffffff' }, 24); g.cyl(-0.34, 0.42, -0.34, 0.27, 0.01, { c: '#2c7fd0' }, 24); });
 }
 export function balloon(g: Geo) { const p: [number, number][] = []; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + i / 12 * Math.PI; p.push([Math.max(0.001, Math.cos(a) * 0.55 * (a < 0 ? 1 - (-a / 1.57) ** 2 * 0.25 : 1)), Math.sin(a) * 0.62]); } for (let k = 0; k < 8; k++) { const save = g.v.length; g.lathe(0, 1.2, 0, p, 32, { c: k % 2 ? '#ff5f4d' : '#fff3d6' }); const v = g.v.splice(save); for (let i = 0; i < v.length; i += 39) { const ax = (v[i] + v[i + 13] + v[i + 26]) / 3, az = (v[i + 2] + v[i + 15] + v[i + 28]) / 3; let t = Math.atan2(az, ax); if (t < 0) t += Math.PI * 2; if (Math.floor(t / (Math.PI / 4)) === k) for (let j = 0; j < 39; j++) g.v.push(v[i + j]); } } g.box(0, 0.2, 0, 0.26, 0.2, 0.26, { c: '#a86f3c' }); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.cyl(x * 0.11, 0.38, z * 0.11, 0.01, 0.36, { c: '#6d4a2c' }, 4); }
 export function crystal(g: Geo) { const q = (c: string) => ({ c, m: 2 }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, b = (i + 1) / 6 * 6.283, A: V3 = [Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2], B: V3 = [Math.cos(b) * 0.2, 0, Math.sin(b) * 0.2]; g.tri(B, A, [0, 0.3, 0], q(i % 2 ? '#b9a5ff' : '#8f78ff')); g.tri(A, B, [0, -0.3, 0], q(i % 2 ? '#7a62f0' : '#a48fff')); } }
+
+// ---- 名所の建物（4種、いつも盤に立っている） ----
+export function spotModel(g: Geo, k: number) {
+  const W = { c: '#fff8ea' }, R = { c: '#e2504a' }, B = { c: '#3d8fe0' }, Y = { c: '#ffd23d', m: 3 };
+  g.slab(0, 0, 0.86, 0.62, 0.05, [[0, 0], [0.05, 0.02]], { c: '#d8c49a' }, { c: '#e8d7ae' });
+  if (k === 0) { // 風車
+    g.cyl(0, 0.05, 0, 0.2, 0.62, W, 12, 0.13); g.cyl(0, 0.67, 0, 0.17, 0.14, R, 12, 0.01); g.box(0, 0.05, 0.17, 0.1, 0.16, 0.04, { c: '#8a5a38' });
+    g.rot([0, 0.62, 0.2], [0, 0, 0.35], () => { for (let i = 0; i < 4; i++) g.rot([0, 0, 0], [0, 0, i * Math.PI / 2], () => g.box(0, 0.26, 0, 0.11, 0.48, 0.02, { c: i % 2 ? '#fff' : '#f3d7a2' })); g.ball(0, 0, 0.02, 0.05, Y, 8); });
+  } else if (k === 1) { // 灯台
+    for (let j = 0; j < 4; j++) g.cyl(0, 0.05 + j * 0.2, 0, 0.17 - j * 0.02, 0.2, j % 2 ? W : R, 14, 0.15 - j * 0.02);
+    g.cyl(0, 0.85, 0, 0.13, 0.05, { c: '#555c6b' }, 14); g.cyl(0, 0.9, 0, 0.09, 0.14, Y, 14); g.cyl(0, 1.04, 0, 0.12, 0.08, R, 14, 0.01);
+  } else if (k === 2) { // 虹の滝
+    g.box(0, 0.05, -0.12, 0.6, 0.5, 0.18, { c: '#9a8c78' }); g.box(0, 0.05, -0.02, 0.24, 0.48, 0.04, { c: '#9fe3ff', m: 3 }); g.cyl(0, 0.05, 0.14, 0.26, 0.04, { c: '#7fd2f5', m: 3 }, 16);
+    ['#ff5a4d', '#ffb02e', '#ffe14d', '#5cd15a', '#3d8fe0', '#8a5ad6'].forEach((c, j) => g.rot([0, 0.12, -0.1], [Math.PI / 2, 0, 0], () => { const r = 0.46 - j * 0.045; for (let a = 0; a < 12; a++) { const t0 = a / 12 * Math.PI, t1 = (a + 1) / 12 * Math.PI; const A: V3 = [Math.cos(t1) * r, 0, -Math.sin(t1) * r], B2: V3 = [Math.cos(t0) * r, 0, -Math.sin(t0) * r], C2: V3 = [Math.cos(t0) * (r - 0.045), 0, -Math.sin(t0) * (r - 0.045)], D: V3 = [Math.cos(t1) * (r - 0.045), 0, -Math.sin(t1) * (r - 0.045)]; g.quad(A, B2, C2, D, { c, m: 3 }); g.quad(D, C2, B2, A, { c, m: 3 }); } }));
+  } else { // 星見の塔
+    g.cyl(0, 0.05, 0, 0.22, 0.5, { c: '#6a5acd' }, 8, 0.16); g.cyl(0, 0.55, 0, 0.2, 0.06, W, 16); g.ball(0, 0.61, 0, 0.17, { c: '#b9d6ff', m: 2 }, 14, 1, 0);
+    g.rot([0, 0.95, 0], [0, 0, 0], () => { for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 1.5708, b = (i + 0.5) / 5 * 6.283 + 1.5708, c2 = (i + 1) / 5 * 6.283 + 1.5708; g.tri([0, 0, 0.03], [Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0], [Math.cos(b) * 0.07, Math.sin(b) * 0.07, 0], Y); g.tri([0, 0, 0.03], [Math.cos(b) * 0.07, Math.sin(b) * 0.07, 0], [Math.cos(c2) * 0.17, Math.sin(c2) * 0.17, 0], Y); } });
+  }
+}
+/** 名所の持ち主の旗 */
+export function spotFlag(g: Geo) { g.cyl(0, 0, 0, 0.018, 0.62, { c: '#ffffff' }, 6); g.box(0.12, 0.44, 0, 0.22, 0.15, 0.02, { c: '#ffffff' }); g.ball(0, 0.63, 0, 0.035, { c: GOLD, m: 2 }, 8); }
 
 // ---- 建物：下から順に積む部品の一覧 ----
 export function buildingParts(level: number, group: number, skin?: LandStyle): ((g: Geo) => void)[] {
@@ -171,11 +194,13 @@ export function labelAtlas(): HTMLCanvasElement {
     x.save(); x.translate((i % 8) * 256, Math.floor(i / 8) * 256); x.beginPath(); x.rect(0, 0, 256, 256); x.clip(); x.textAlign = 'center'; x.textBaseline = 'middle';
     if (t.kind === 'land') {
       x.fillStyle = '#ffffff'; x.fillRect(0, 114, 256, 142); x.fillStyle = '#1d2b53'; let fs = 60; do { x.font = `800 ${fs}px ${F}`; fs -= 2; } while (x.measureText(t.name).width > 238); x.fillText(t.name, 128, 166); x.fillStyle = '#6a7596'; x.font = `800 38px ${F}`; x.fillText(`${t.price}万`, 128, 222);
+    } else if (t.kind === 'spot') {
+      x.fillStyle = '#fff7e0'; x.fillRect(0, 114, 256, 142); x.fillStyle = '#7a4a00'; let fs = 56; do { x.font = `800 ${fs}px ${F}`; fs -= 2; } while (x.measureText(t.name).width > 238); x.fillText(t.name, 128, 164); x.fillStyle = '#c27a00'; x.font = `800 34px ${F}`; x.fillText(`★名所 ${t.price}万`, 128, 222);
     } else if (t.kind === 'event') { x.fillStyle = '#8b79ee'; x.beginPath(); x.arc(128, 150, 92, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = `800 130px ${F}`; x.fillText('？', 128, 158); }
     else {
       x.fillStyle = 'rgba(255,255,255,1)'; x.font = `800 ${t.kind === 'start' ? 74 : 46}px ${F}`; x.lineJoin = 'round';
       const draw = (s: string, y: number, c: string) => { x.lineWidth = 14; x.strokeStyle = c; x.strokeText(s, 128, y); x.fillStyle = '#fff'; x.fillText(s, 128, y); };
-      if (t.kind === 'start') { draw('START', 110, '#b34a0d'); x.font = `800 36px ${F}`; draw('給料 36万', 182, '#b34a0d'); }
+      if (t.kind === 'start') { draw('START', 110, '#b34a0d'); x.font = `800 36px ${F}`; draw(`給料 ${RULES.salary}万`, 182, '#b34a0d'); }
       if (t.kind === 'sky') { draw('スカイ', 152, '#12579c'); draw('ポート', 204, '#12579c'); }
       if (t.kind === 'fest') { draw('フェス', 110, '#a01f4c'); draw('広場', 166, '#a01f4c'); }
       if (t.kind === 'onsen') { draw('雲の', 150, '#116a58'); draw('温泉', 206, '#116a58'); }

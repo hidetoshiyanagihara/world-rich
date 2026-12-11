@@ -1,7 +1,7 @@
 import { Renderer, Node3, hex, mixc } from './gl.ts';
 import type { V3 } from './gl.ts';
 import * as M from './models.ts';
-import { TILES } from '../engine/data.ts';
+import { TILES, N, SIDE, SPOTS, isCorner } from '../engine/data.ts';
 import type { CharId } from '../engine/data.ts';
 import { clock, step, tween, wait, ease, clearTweens } from '../clock.ts';
 import { sfx, buzz } from '../audio.ts';
@@ -14,7 +14,7 @@ export interface View { target: V3; dist: number; pitch: number; yaw: number }
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export class World {
-  r: Renderer; tiles: TileView[] = []; pawns: Pawn[] = []; private cache = new Map<string, any[]>(); private balloon: Node3; private globe: Node3; private ring: Node3; private crystals: Node3[] = []; private clouds: Node3[] = []; private dice: Node3[] = []; private glowMesh: any; private glows: { n: Node3; until: number }[] = []; private craneM: Node3; private craneA: Node3;
+  r: Renderer; tiles: TileView[] = []; pawns: Pawn[] = []; private cache = new Map<string, any[]>(); private balloon: Node3; private globe: Node3; private ring: Node3; private crystals: Node3[] = []; private clouds: Node3[] = []; private dice: Node3[] = []; private glowMesh: any; private glows: { n: Node3; until: number }[] = []; private craneM: Node3; private craneA: Node3; private flagMesh: any;
   cur: View = { target: [0, 0, 0], dist: 30, pitch: 0.6, yaw: Math.PI / 4 }; want: View = { ...this.cur }; userYaw = 0; userZoom = 1; ease = 3.2; manual = false; private last = 0; private shake = 0; onFrame: () => void = () => {}; orbit = false; panelH = 230;
   private isle: Node3; private scene: Node3; looks: Equip[] = []; private diceCache = new Map<string, any>(); private atlas: WebGLTexture; private faces: WebGLTexture;
   constructor(cv: HTMLCanvasElement) {
@@ -29,7 +29,7 @@ export class World {
     // 持ち主の色の縁取り（遠くからでも誰の土地か分かる）
     const ringM = r.node(g => { const y = 0.4, q = { c: '#ffffff', m: 3 }; const strip = (x0: number, z0: number, x1: number, z1: number) => g.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], q); const X = 0.56, Z = 0.81, w = 0.085; strip(-X, -Z, X, -Z + w); strip(-X, Z - w, X, Z); strip(-X, -Z + w, -X + w, Z - w); strip(X - w, -Z + w, X, Z - w); }).mesh;
     TILES.forEach((t, i) => {
-      const n = new Node3(); n.p = M.tilePos(i); n.r = [0, M.tileRot(i), 0]; root.attach(n); const top = r.node(g => M.plate(g, i)); top.tex = this.atlas; n.attach(top); const base = new Node3(plinth); base.tint = hex('#f4efe2'); if (t.kind === 'land') n.attach(base); const lot = new Node3(); lot.p = [0, 0.39, -0.36]; n.attach(lot); let ring: Node3 | null = null; if (t.kind === 'land') { ring = new Node3(ringM); ring.show = false; ring.shadow = false; n.attach(ring); }
+      const n = new Node3(); n.p = M.tilePos(i); n.r = [0, M.tileRot(i), 0]; root.attach(n); const top = r.node(g => M.plate(g, i)); top.tex = this.atlas; n.attach(top); const own = t.kind === 'land' || t.kind === 'spot'; const base = new Node3(plinth); base.tint = hex('#f4efe2'); if (own) n.attach(base); const lot = new Node3(); lot.p = [0, 0.39, -0.36]; n.attach(lot); if (t.kind === 'spot') { const sm = r.node(g => M.spotModel(g, SPOTS.indexOf(i))); sm.p = [0, 0.39, -0.3]; n.attach(sm); } let ring: Node3 | null = null; if (own) { ring = new Node3(ringM); ring.show = false; ring.shadow = false; n.attach(ring); }
       this.tiles.push({ root: n, base, lot, ring, owner: null, level: -1, glow: null, bump: 0 });
       if (t.kind === 'event') { const c = r.node(M.crystal); c.p = [0, 0.9, -0.4]; n.attach(c); this.crystals.push(c); }
     });
@@ -42,7 +42,7 @@ export class World {
   frame(dt: number, draw = true) {
     step(dt); const t = clock.now;
     this.globe.r[1] = t * 0.35; this.ring.r[1] = -t * 0.5; this.crystals.forEach((c, i) => { c.r[1] = t * 1.3 + i; c.p[1] = 0.88 + Math.sin(t * 2 + i) * 0.06; }); this.clouds.forEach((c, i) => { c.p[0] += dt * (0.12 + i * 0.015); if (c.p[0] > 26) c.p[0] = -28; });
-    const bp = M.tilePos(6); if (!this.flying) this.balloon.p = [bp[0] - 0.3, 0.55 + Math.sin(t * 1.1) * 0.12, bp[2] - 0.3];
+    const bp = M.tilePos(SIDE); if (!this.flying) this.balloon.p = [bp[0] - 0.3, 0.55 + Math.sin(t * 1.1) * 0.12, bp[2] - 0.3];
     for (const p of this.pawns) {
       if (p.out) continue; if (p.until && t > p.until) { p.mood = 'normal'; p.until = 0; }
       let m = p.mood; if (m === 'normal') { if (t > p.blink) p.blink = t + 2 + M.rnd() * 3; if (p.blink - t < 0.13) m = 'blink'; }
@@ -50,7 +50,7 @@ export class World {
       const joy = p.mood === 'happy' ? Math.abs(Math.sin(t * 7)) * 0.14 : 0; p.body.p[1] = joy; p.head.p[1] = 0.6 + b * 0.014 + joy - (p.mood === 'sad' ? 0.035 : 0); p.head.r[0] = p.mood === 'sad' ? 0.3 : 0; p.head.r[2] = p.mood === 'happy' ? Math.sin(t * 7) * 0.12 : Math.sin(t * 1.1 + p.phase) * 0.03;
     }
     for (const tv of this.tiles) if (tv.bump > 0) { tv.bump = Math.max(0, tv.bump - dt * 3.2); tv.root.p[1] = -Math.sin(tv.bump * Math.PI) * 0.09; }
-    const fall = this.r.theme.fall; if (fall && draw && this.r.parts.length < 160 && Math.random() < dt * 22) { const a = Math.random() * 16 - 8, b = Math.random() * 16 - 8; this.r.parts.push({ p: [a, 7 + Math.random() * 3, b], v: [0.3 + Math.random() * 0.4, -1.1 - Math.random() * 0.6, 0.2], size: fall === 'snow' ? 0.07 + Math.random() * 0.06 : 0.09, c: fall === 'snow' ? [1, 1, 1] : [1, 0.72, 0.82], life: 6, t: 0, g: 0, soft: fall === 'snow', a: 0.9, spin: 3 + Math.random() * 3, shape: 1 }); }
+    const fall = this.r.theme.fall; if (fall && draw && this.r.parts.length < 160 && Math.random() < dt * 22) { const a = Math.random() * 20 - 10, b = Math.random() * 20 - 10; this.r.parts.push({ p: [a, 7 + Math.random() * 3, b], v: [0.3 + Math.random() * 0.4, -1.1 - Math.random() * 0.6, 0.2], size: fall === 'snow' ? 0.07 + Math.random() * 0.06 : 0.09, c: fall === 'snow' ? [1, 1, 1] : [1, 0.72, 0.82], life: 6, t: 0, g: 0, soft: fall === 'snow', a: 0.9, spin: 3 + Math.random() * 3, shape: 1 }); }
     for (const g of this.glows) g.n.alpha = 0.35 + Math.sin(t * 5) * 0.25;
     // カメラ
     if (this.orbit) this.want.yaw += dt * 0.05; const k = 1 - Math.exp(-dt * this.ease); for (const a of ['dist', 'pitch', 'yaw'] as const) this.cur[a] = lerp(this.cur[a], this.want[a], k); for (let i = 0; i < 3; i++) this.cur.target[i] = lerp(this.cur.target[i], this.want.target[i], k);
@@ -60,11 +60,11 @@ export class World {
   rumble(s = 0.35) { this.shake = s; }
   /** 画面に対して盤の中心を少し上へ寄せる（下の操作パネルを避ける） */
   private shifted(p: V3, dist: number, pitch: number): V3 { const h = 2 * Math.tan(this.r.fov / 2) * dist, frac = (this.panelH - 92) / 2 / this.r.H, up = -h * frac / Math.sin(pitch); const s = Math.SQRT1_2; return [p[0] - up * s, p[1], p[2] - up * s]; }
-  overview(close = 1) { const asp = this.r.W / this.r.H, half = 6.35, hf = Math.atan(Math.tan(this.r.fov / 2) * asp), dist = Math.max(half / Math.tan(hf), 17) * close, pitch = 0.74; this.want = { target: this.shifted([0, 0, 0], dist, pitch), dist, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.2; }
+  overview(close = 1) { const asp = this.r.W / this.r.H, half = 7.5, hf = Math.atan(Math.tan(this.r.fov / 2) * asp), dist = Math.max(half / Math.tan(hf), 17) * close, pitch = 0.74; this.want = { target: this.shifted([0, 0, 0], dist, pitch), dist, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.2; }
   focus(i: number, dist = 15.5) { const asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (asp > 1 ? 0.95 : 1), pitch = 0.64; this.want = { target: this.shifted([p[0] * 0.92, 0.3, p[2] * 0.92], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
   title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18, pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
   screen(i: number, y = 0.4, z = 0): [number, number, number] { return this.r.project(M.local(i, 0, z, y)); }
-  pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < 24; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }
+  pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < N; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }
 
   // ---- 駒 ----
   private themeId = ''; private toneNo = 0;
@@ -74,12 +74,12 @@ export class World {
   async tone(id: string, fadeIn: number, hold: number, fadeOut: number) { const no = ++this.toneNo, a = this.r.theme, b = TONE[id]; await tween(fadeIn, k => { if (no === this.toneNo) this.paint(blend(a, b, k)); }); await wait(hold); if (no !== this.toneNo) return; const base = THEME[this.themeId]; await tween(fadeOut, k => { if (no === this.toneNo) this.paint(blend(b, base, k)); }); }
   reset(chars: CharId[], looks: Equip[] = []) {
     this.looks = looks;
-    clearTweens(); this.toneNo++; this.paint(THEME[this.themeId]); for (const p of this.pawns) this.r.root.drop(p.root); this.pawns = []; for (let i = 0; i < 24; i++) this.setTile(i, null, -1); this.mark([]); this.dice.forEach(d => (d.show = false)); this.craneM.show = false; this.flying = false; this.r.parts = [];
+    clearTweens(); this.toneNo++; this.paint(THEME[this.themeId]); for (const p of this.pawns) this.r.root.drop(p.root); this.pawns = []; for (let i = 0; i < N; i++) this.setTile(i, null, -1); this.mark([]); this.dice.forEach(d => (d.show = false)); this.craneM.show = false; this.flying = false; this.r.parts = [];
     chars.forEach((ch, seat) => { const root = new Node3(), base = this.r.node(M.pawnBase), lk = lookOf(ch, looks[seat]), body = this.r.node(g => M.pawnBody(g, ch, lk)), head = this.r.node(g => M.pawnHead(g, ch, lk)); base.tint = hex(M.OWNER[seat]); head.tex = this.faces; head.p = [0, 0.6, 0]; const in_ = new Node3(); in_.attach(body, head); in_.s = [1, 1, 1]; root.attach(base, in_); root.scale(1.28); root.r[1] = Math.PI / 4; const p: Pawn = { root, head, body, ch, pos: 0, mood: 'normal', until: 0, blink: M.rnd() * 3, hop: 0, out: false, seat, phase: seat * 1.7 }; this.pawns.push(p); this.r.root.attach(root); });
     this.pawns.forEach(p => this.place(p));
   }
   private spot(p: Pawn, tile: number): V3 {
-    const same = this.pawns.filter(q => !q.out && q.pos === tile), n = same.length, k = same.indexOf(p); const corner = tile % 6 === 0; const ox = n <= 1 || k < 0 ? 0 : (k - (n - 1) / 2) * (corner ? 0.5 : 0.36), oz = corner ? 0.3 : 0.42; if (corner) { const a = Math.PI / 4, b = M.tilePos(tile); return [b[0] + Math.cos(a) * ox + Math.sin(a) * oz, 0.39, b[2] - Math.sin(a) * ox + Math.cos(a) * oz]; } return M.local(tile, ox, oz, 0.4);
+    const same = this.pawns.filter(q => !q.out && q.pos === tile), n = same.length, k = same.indexOf(p); const corner = isCorner(tile); const ox = n <= 1 || k < 0 ? 0 : (k - (n - 1) / 2) * (corner ? 0.5 : 0.36), oz = corner ? 0.3 : 0.42; if (corner) { const a = Math.PI / 4, b = M.tilePos(tile); return [b[0] + Math.cos(a) * ox + Math.sin(a) * oz, 0.39, b[2] - Math.sin(a) * ox + Math.cos(a) * oz]; } return M.local(tile, ox, oz, 0.4);
   }
   private place(p: Pawn) { p.root.p = this.spot(p, p.pos); }
   private tidy() { for (const q of this.pawns) if (!q.out) { const a = [...q.root.p] as V3, b = this.spot(q, q.pos); if (Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.01) tween(0.25, k => { q.root.p = [lerp(a[0], b[0], k), b[1], lerp(a[2], b[2], k)]; }); } }
@@ -89,7 +89,7 @@ export class World {
   async walk(i: number, path: number[], onStep?: (t: number) => void, tense = 0) {
     const p = this.pawns[i]; let n = 0;
     for (const [k, t] of path.entries()) {
-      const slow = k >= path.length - tense, last = k === path.length - 1, a = [...p.root.p] as V3, b = M.local(t, 0, t % 6 === 0 ? 0 : 0.42, 0.4);
+      const slow = k >= path.length - tense, last = k === path.length - 1, a = [...p.root.p] as V3, b = M.local(t, 0, isCorner(t) ? 0 : 0.42, 0.4);
       if (slow) { this.focus(t, last ? 9.5 : 11); sfx.beat(); buzz(30); await wait(last ? 0.45 : 0.2); } else this.focus(t);
       const d = slow ? (last ? 0.55 : 0.4) : 0.235, hop = slow ? 0.95 : 0.55;
       await tween(d, k2 => { const h = Math.sin(k2 * Math.PI); p.root.p = [lerp(a[0], b[0], k2), b[1] + h * hop, lerp(a[2], b[2], k2)]; p.root.s = [1.28 - h * 0.06, 1.28 + h * 0.12, 1.28 - h * 0.06]; });
@@ -119,8 +119,8 @@ export class World {
   private parts(level: number, group: number, skin = '') { if (level !== 4) skin = ''; const k = level + ':' + group + ':' + skin; let v = this.cache.get(k); if (!v) { v = M.buildingParts(level, group, LAND[skin]).map(f => this.r.node(f).mesh); this.cache.set(k, v); } return v; }
   private tint(tv: TileView, owner: number | null) { const c = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]), a = tv.base.tint; tween(0.4, k => { tv.base.tint = mixc(a, c, k); }); tv.owner = owner; this.ringOf(tv, owner); }
   private ringOf(tv: TileView, owner: number | null) { if (!tv.ring) return; tv.ring.show = owner !== null; if (owner !== null) tv.ring.tint = mixc(hex(M.OWNER[owner]), [1, 1, 1], 0.08); }
-  setTile(i: number, owner: number | null, level: number) { const tv = this.tiles[i]; if (TILES[i].kind !== 'land') return; tv.base.tint = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]); tv.owner = owner; this.ringOf(tv, owner); tv.level = owner === null ? -1 : level; this.fill(tv, i); }
-  private fill(tv: TileView, i: number) { tv.lot.kids = []; if (tv.owner === null) return; tv.lot.attach(...this.parts(tv.level, (TILES[i] as any).color, this.looks[tv.owner]?.land).map((m, k) => { const n = new Node3(m); if (tv.level === 0 && k === 1) n.tint = hex(M.OWNER[tv.owner!]); return n; })); }
+  setTile(i: number, owner: number | null, level: number) { const tv = this.tiles[i]; if (TILES[i].kind !== 'land' && TILES[i].kind !== 'spot') return; tv.base.tint = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]); tv.owner = owner; this.ringOf(tv, owner); tv.level = owner === null ? -1 : level; this.fill(tv, i); }
+  private fill(tv: TileView, i: number) { tv.lot.kids = []; if (tv.owner === null) return; if (TILES[i].kind === 'spot') { const f = new Node3(this.flagMesh ??= this.r.node(M.spotFlag).mesh); f.p = [0.36, 0, 0.12]; f.tint = hex(M.OWNER[tv.owner]); tv.lot.attach(f); return; } tv.lot.attach(...this.parts(tv.level, (TILES[i] as any).color, this.looks[tv.owner]?.land).map((m, k) => { const n = new Node3(m); if (tv.level === 0 && k === 1) n.tint = hex(M.OWNER[tv.owner!]); return n; })); }
   async build(i: number, owner: number, from: number, level: number) {
     const tv = this.tiles[i]; this.focus(i, 12.5); this.tint(tv, owner); const wp = M.local(i, 0, -0.36, 0.4);
     if (level === 0) { tv.level = 0; this.fill(tv, i); const ks = tv.lot.kids; sfx.build(0); await tween(0.5, k => ks.forEach(n => n.scale(Math.max(0.01, ease.back(k))))); this.puff(wp, 8, 0.16); return; }
@@ -135,7 +135,7 @@ export class World {
   }
   async capture(i: number, owner: number) { const tv = this.tiles[i]; this.focus(i, 12.5); const wp = M.local(i, 0, -0.3, 0.6); this.rumble(0.5); this.puff(wp, 22, 0.28); this.tint(tv, owner); await tween(0.6, k => { tv.lot.r[1] = ease.out(k) * Math.PI * 2; tv.lot.s = [1, 1 + Math.sin(k * Math.PI) * 0.25, 1]; }); tv.lot.r[1] = 0; tv.lot.scale(1); this.fill(tv, i); this.confetti([wp[0], 1.5, wp[2]], 30, hex(M.OWNER[owner])); }
   async collapse(i: number) { const tv = this.tiles[i]; const wp = M.local(i, 0, -0.3, 0.5); this.puff(wp, 14, 0.24); await tween(0.45, k => { tv.lot.s = [1, Math.max(0.02, 1 - k), 1]; }); tv.lot.scale(1); this.setTile(i, null, -1); }
-  mark(list: number[], color = '#ffe14d', key = 'm') { this.glows = this.glows.filter(g => { if ((g as any).key === key) { this.r.root.drop(g.n); return false; } return true; }); for (const i of list) { const n = new Node3(this.glowMesh); n.p = [...M.tilePos(i)] as V3; n.p[1] = 0.425; n.r[1] = M.tileRot(i); n.tint = hex(color); n.alpha = 0.5; n.shadow = false; if (i % 6 === 0) n.s = [1.38, 1, 0.96]; this.r.root.attach(n); this.glows.push({ n, until: 0, key } as any); } }
+  mark(list: number[], color = '#ffe14d', key = 'm') { this.glows = this.glows.filter(g => { if ((g as any).key === key) { this.r.root.drop(g.n); return false; } return true; }); for (const i of list) { const n = new Node3(this.glowMesh); n.p = [...M.tilePos(i)] as V3; n.p[1] = 0.425; n.r[1] = M.tileRot(i); n.tint = hex(color); n.alpha = 0.5; n.shadow = false; if (isCorner(i)) n.s = [1.38, 1, 0.96]; this.r.root.attach(n); this.glows.push({ n, until: 0, key } as any); } }
 
   // ---- 粒の演出 ----
   puff(p: V3, n: number, size: number) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 0.5 + Math.random() * 0.9; this.r.parts.push({ p: [p[0] + Math.cos(a) * 0.15, p[1], p[2] + Math.sin(a) * 0.15], v: [Math.cos(a) * s, 0.4 + Math.random() * 0.7, Math.sin(a) * s], size: size * (0.7 + Math.random() * 0.7), c: [0.93, 0.87, 0.76], life: 0.5 + Math.random() * 0.4, t: 0, g: 0.6, soft: true, a: 0.75, spin: 0 }); } }

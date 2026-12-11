@@ -1,5 +1,5 @@
 // ルール本体。画面にもサーバーにも依存しない純粋な計算だけを置く。
-import { TILES, RULES, CHARS, EVENTS, GROUPS, LINES, LANDS } from './data.ts';
+import { TILES, RULES, CHARS, EVENTS, GROUPS, LINES, LANDS, SPOTS, OWNABLE, N } from './data.ts';
 import type { Band, CardId, CharId } from './data.ts';
 
 export interface Player { name: string; char: CharId; cpu: boolean; cash: number; pos: number; cards: CardId[]; bankrupt: boolean; outOrder: number; rest: boolean; fly: boolean; boost: boolean; guard: boolean }
@@ -20,7 +20,7 @@ function rand(s: State) { s.rng = (s.rng + 0x6d2b79f5) | 0; let t = Math.imul(s.
 const die = (s: State) => 1 + Math.floor(rand(s) * 6);
 
 export function createGame(o: { players: { name: string; char: CharId; cpu: boolean }[]; seed: number }): State {
-  const lands: State['lands'] = {}; for (const i of LANDS) lands[i] = { owner: null, level: 0 };
+  const lands: State['lands'] = {}; for (const i of OWNABLE) lands[i] = { owner: null, level: 0 };
   const bonus = o.players.length > 2 ? RULES.seatBonus : [0, RULES.seatBonus[1]];
   return {
     rng: o.seed | 0, round: 1, turn: 0, phase: 'roll', lands, cardUsed: false, forced: null, festival: null, winner: null, reason: null, ranking: [],
@@ -32,11 +32,13 @@ export function createGame(o: { players: { name: string; char: CharId; cpu: bool
 // ---- 金額の計算 ----
 const price = (i: number) => (TILES[i] as any).price as number;
 export function valueOf(s: State, tile: number, level = s.lands[tile].level) { let v = 0; for (let l = 0; l <= level; l++) v += Math.round(price(tile) * RULES.build[l]); return v; }
+export const isSpot = (i: number) => TILES[i].kind === 'spot';
+export const spotCount = (s: State, owner: number) => SPOTS.filter(i => s.lands[i].owner === owner).length;
 export const takeoverCost = (s: State, tile: number, payer = s.turn) => Math.round(valueOf(s, tile) * (s.lands[tile].level === 4 ? RULES.takeoverLandmark : RULES.takeover) * CHARS[s.players[payer].char].take);
-export const hasGroup = (s: State, owner: number, tile: number) => GROUPS[(TILES[tile] as any).color].every(i => s.lands[i].owner === owner);
+export const hasGroup = (s: State, owner: number, tile: number) => !isSpot(tile) && GROUPS[(TILES[tile] as any).color].every(i => s.lands[i].owner === owner);
 export function baseToll(s: State, tile: number, owner = s.lands[tile].owner, level = s.lands[tile].level) {
   if (owner === null) return 0;
-  let t = Math.round(price(tile) * RULES.toll[level]);
+  let t = isSpot(tile) ? RULES.spotToll * 2 ** (spotCount(s, owner) - 1) : Math.round(price(tile) * RULES.toll[level]);
   if (hasGroup(s, owner, tile)) t *= 2;
   if (s.festival === tile) t *= 2;
   return t;
@@ -56,10 +58,10 @@ export function stepCost(s: State, p: number, tile: number, to: number, discount
   }
   return c;
 }
-export const assets = (s: State, p: number) => s.players[p].cash + LANDS.reduce((a, i) => a + (s.lands[i].owner === p ? valueOf(s, i) : 0), 0);
+export const assets = (s: State, p: number) => s.players[p].cash + OWNABLE.reduce((a, i) => a + (s.lands[i].owner === p ? valueOf(s, i) : 0), 0);
 export function buildOptions(s: State, discount = false): number[] {
   const p = s.players[s.turn], l = s.lands[p.pos]; if (!l) return [];
-  const from = l.owner === null ? 0 : l.level + 1, to = l.owner === null ? 3 : 4; const out: number[] = [];
+  const from = l.owner === null ? 0 : l.level + 1, to = isSpot(p.pos) ? 0 : l.owner === null ? 3 : 4; const out: number[] = [];
   for (let k = from; k <= to; k++) if (stepCost(s, s.turn, p.pos, k, discount) <= p.cash) out.push(k);
   return out;
 }
@@ -103,7 +105,7 @@ export function apply(prev: State, a: Action): { state: State; events: Ev[] } {
     ev.push({ e: 'dice', p, d1, d2, total: d1 + d2, hit: forced !== null || bandOf(d1 + d2) === a.band, band: a.band });
     walk(s, ev, p, d1 + d2); land(s, ev, p);
   } else if (a.t === 'fly') {
-    need(s.phase === 'roll' && me.fly, '今は飛べません'); need(Number.isInteger(a.to) && a.to >= 0 && a.to < 24 && a.to !== me.pos, '行き先が不正です');
+    need(s.phase === 'roll' && me.fly, '今は飛べません'); need(Number.isInteger(a.to) && a.to >= 0 && a.to < N && a.to !== me.pos, '行き先が不正です');
     me.fly = false; s.forced = null; const from = me.pos; me.pos = a.to; ev.push({ e: 'fly', p, from, to: a.to });
     if (a.to < from) salary(s, ev, p);
     land(s, ev, p, true);
@@ -145,22 +147,22 @@ function drawCard(s: State, ev: Ev[], p: number) {
 }
 function walk(s: State, ev: Ev[], p: number, n: number) {
   const me = s.players[p], path: number[] = []; let crossed = false;
-  for (let i = 1; i <= n; i++) { const t = (me.pos + i) % 24; path.push(t); if (t === 0) crossed = true; }
+  for (let i = 1; i <= n; i++) { const t = (me.pos + i) % N; path.push(t); if (t === 0) crossed = true; }
   const from = me.pos; me.pos = path[path.length - 1]; ev.push({ e: 'move', p, from, path, crossed });
   if (crossed) salary(s, ev, p);
 }
 function land(s: State, ev: Ev[], p: number, flew = false): void {
   const me = s.players[p], tile = me.pos, t = TILES[tile];
-  if (t.kind === 'land') {
+  if (t.kind === 'land' || t.kind === 'spot') {
     const l = s.lands[tile];
-    if (l.owner === null || l.owner === p) { if (buildOptions(s).length) { s.phase = 'build'; return; } if (l.owner === null || l.level < 4) ev.push({ e: 'nomoney', p, tile }); return endTurn(s, ev); }
+    if (l.owner === null || l.owner === p) { if (buildOptions(s).length) { s.phase = 'build'; return; } if (l.owner === null || (t.kind === 'land' && l.level < 4)) ev.push({ e: 'nomoney', p, tile }); return endTurn(s, ev); }
     if (me.cards.includes('shield') && !s.cardUsed) { s.phase = 'toll'; return; }
     return payToll(s, ev, p);
   }
   if (t.kind === 'start') { drawCard(s, ev, p); return endTurn(s, ev); }
   if (t.kind === 'sky') { if (!flew) { me.fly = true; ev.push({ e: 'sky', p }); } return endTurn(s, ev); }
   if (t.kind === 'onsen') { me.rest = true; ev.push({ e: 'onsen', p }); gain(s, ev, p, 14, '湯けむり休暇'); drawCard(s, ev, p); return endTurn(s, ev); }
-  if (t.kind === 'fest') { if (LANDS.some(i => s.lands[i].owner === p)) { s.phase = 'festival'; return; } gain(s, ev, p, 14, '屋台のお手伝い'); return endTurn(s, ev); }
+  if (t.kind === 'fest') { if (OWNABLE.some(i => s.lands[i].owner === p)) { s.phase = 'festival'; return; } gain(s, ev, p, 14, '屋台のお手伝い'); return endTurn(s, ev); }
   const k = EVENTS[Math.floor(rand(s) * EVENTS.length)]; ev.push({ e: 'event', p, id: k.id, name: k.name, desc: k.desc });
   if (k.id === 'tour') gain(s, ev, p, 30, k.name);
   else if (k.id === 'hit') gain(s, ev, p, 20, k.name);
@@ -176,18 +178,18 @@ function payToll(s: State, ev: Ev[], p: number) {
   const me = s.players[p], tile = me.pos, o = s.lands[tile].owner!, toll = tollOf(s, tile, p);
   // 足りないときは、安い土地から順に売る
   while (me.cash < toll) {
-    const mine = LANDS.filter(i => s.lands[i].owner === p).sort((x, y) => valueOf(s, x) - valueOf(s, y)); if (!mine.length) break;
+    const mine = OWNABLE.filter(i => s.lands[i].owner === p).sort((x, y) => valueOf(s, x) - valueOf(s, y)); if (!mine.length) break;
     const sell = mine.find(i => me.cash + Math.round(valueOf(s, i) * RULES.sell) >= toll) ?? mine[0];
     const v = Math.round(valueOf(s, sell) * RULES.sell); me.cash += v; s.lands[sell] = { owner: null, level: 0 }; if (s.festival === sell) s.festival = null; ev.push({ e: 'sell', p, tile: sell, amount: v });
   }
   if (me.cash < toll) {
     const v = me.cash; me.cash = 0; s.players[o].cash += v; ev.push({ e: 'toll', p, to: o, tile, amount: v, due: toll });
     me.bankrupt = true; me.outOrder = s.players.filter(x => x.bankrupt).length; me.cards = []; me.boost = me.guard = me.fly = me.rest = false;
-    for (const i of LANDS) if (s.lands[i].owner === p) s.lands[i] = { owner: null, level: 0 };
+    for (const i of OWNABLE) if (s.lands[i].owner === p) s.lands[i] = { owner: null, level: 0 };
     ev.push({ e: 'bankrupt', p, by: o }); return endTurn(s, ev);
   }
   me.cash -= toll; s.players[o].cash += toll; ev.push({ e: 'toll', p, to: o, tile, amount: toll, due: toll });
-  if (me.cash >= takeoverCost(s, tile) && !s.players[o].guard) { s.phase = 'takeover'; return; }
+  if (!isSpot(tile) && me.cash >= takeoverCost(s, tile) && !s.players[o].guard) { s.phase = 'takeover'; return; }
   endTurn(s, ev);
 }
 function finish(s: State, ev: Ev[], winner: number, reason: Reason) {
