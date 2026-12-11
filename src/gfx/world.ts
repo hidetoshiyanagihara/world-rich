@@ -15,7 +15,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export class World {
   r: Renderer; tiles: TileView[] = []; pawns: Pawn[] = []; private cache = new Map<string, any[]>(); private balloon: Node3; private globe: Node3; private ring: Node3; private crystals: Node3[] = []; private clouds: Node3[] = []; private dice: Node3[] = []; private glowMesh: any; private glows: { n: Node3; until: number }[] = []; private craneM: Node3; private craneA: Node3; private flagMesh: any;
-  cur: View = { target: [0, 0, 0], dist: 30, pitch: 0.6, yaw: Math.PI / 4 }; want: View = { ...this.cur }; userYaw = 0; userZoom = 1; ease = 3.2; manual = false; private last = 0; private shake = 0; onFrame: () => void = () => {}; orbit = false; panelH = 230;
+  cur: View = { target: [0, 0, 0], dist: 30, pitch: 0.6, yaw: Math.PI / 4 }; want: View = { ...this.cur }; userYaw = 0; userZoom = 1; ease = 3.2; manual = false; private last = 0; private shake = 0; onFrame: () => void = () => {}; orbit = false; panelH = 230; topH = 92; panelW = 0;
   private isle: Node3; private scene: Node3; looks: Equip[] = []; private diceCache = new Map<string, any>(); private atlas: WebGLTexture; private faces: WebGLTexture;
   constructor(cv: HTMLCanvasElement) {
     const r = this.r = new Renderer(cv), root = r.root;
@@ -59,9 +59,19 @@ export class World {
   private eye(): V3 { const c = this.cur, d = c.dist * this.userZoom, y = c.yaw + this.userYaw; return [c.target[0] + Math.sin(y) * Math.cos(c.pitch) * d, c.target[1] + Math.sin(c.pitch) * d, c.target[2] + Math.cos(y) * Math.cos(c.pitch) * d]; }
   rumble(s = 0.35) { this.shake = s; }
   /** 画面に対して盤の中心を少し上へ寄せる（下の操作パネルを避ける） */
-  private shifted(p: V3, dist: number, pitch: number): V3 { const h = 2 * Math.tan(this.r.fov / 2) * dist, frac = (this.panelH - 92) / 2 / this.r.H, up = -h * frac / Math.sin(pitch); const s = Math.SQRT1_2; return [p[0] - up * s, p[1], p[2] - up * s]; }
-  overview(close = 1) { const asp = this.r.W / this.r.H, half = 7.5, hf = Math.atan(Math.tan(this.r.fov / 2) * asp), dist = Math.max(half / Math.tan(hf), 17) * close, pitch = 0.74; this.want = { target: this.shifted([0, 0, 0], dist, pitch), dist, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.2; }
-  focus(i: number, dist = 15.5) { const asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (asp > 1 ? 0.95 : 1), pitch = 0.64; this.want = { target: this.shifted([p[0] * 0.92, 0.3, p[2] * 0.92], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
+  private shifted(p: V3, dist: number, pitch: number): V3 { const tf = Math.tan(this.r.fov / 2), h = 2 * tf * dist, frac = (this.panelH - this.topH) / 2 / this.r.H, up = -h * frac / Math.sin(pitch); const s = Math.SQRT1_2, side = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist; return [p[0] - up * s + side * s, p[1], p[2] - up * s - side * s]; }
+  overview(close = 1) {
+    const asp = this.r.W / this.r.H, half = 7.5, pitch = 0.74, tf = Math.tan(this.r.fov / 2), hf = Math.atan(tf * asp), yaw = Math.PI / 4;
+    if (asp <= 1) { const dist = Math.max(half / Math.tan(hf), 17) * close; this.want = { target: this.shifted([0, 0, 0], dist, pitch), dist, pitch, yaw }; this.orbit = false; this.ease = 3.2; return; }
+    // 横画面：上のバーと下の操作パネルの間に、盤の手前の角から奥の建物までが収まる距離を探す
+    const D = 7.7, sp = Math.sin(pitch), cp = Math.cos(pitch), pe = this.panelH * 0.75, avail = Math.max(0.35, (this.r.H - this.topH - pe) / this.r.H) * 2 * 0.94;
+    const yN = (d: number) => (D * sp) / (d - D * cp) / tf, yF = (d: number) => (D * sp + 1.6 * cp) / (d + D * cp) / tf;
+    let lo = 10, hi = 80; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (yN(m) + yF(m) > avail) lo = m; else hi = m; }
+    const ae = (this.r.W - this.panelW) / this.r.H, dist = Math.max(hi, half / (tf * ae) / 0.96) * close, mid = (yF(dist) - yN(dist)) / 2, frac = ((pe - this.topH) / this.r.H - mid) / 2;
+    const h = 2 * tf * dist, up = -h * frac / sp, s = Math.SQRT1_2, side = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist;
+    this.want = { target: [-up * s + side * s, 0, -up * s - side * s], dist, pitch, yaw }; this.orbit = false; this.ease = 3.2;
+  }
+  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (L ? 0.82 : asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 1 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
   title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18, pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
   screen(i: number, y = 0.4, z = 0): [number, number, number] { return this.r.project(M.local(i, 0, z, y)); }
   pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < N; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }

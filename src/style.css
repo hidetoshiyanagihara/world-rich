@@ -81,3 +81,84 @@ button{font:inherit;font-weight:800;color:inherit;border:0;cursor:pointer;touch-
 @media(max-height:700px){.logo b{font-size:52px}.ch svg{width:58px}.cap svg{width:150px}}
 @media(prefers-reduced-motion:reduce){#cut .bn::before,.pt .hd,#reach div{animation:none!important}}
 .pill.sp{border-color:#ffd23d}.pill .st{font:900 12px/1 var(--f);font-style:normal;color:#ffe14d;margin-right:2px;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+/* ---- 横画面：四隅にプレイヤー、真ん中に盤 ---- */
+.p .rk{display:none}
+body.L{--sl:max(8px,env(safe-area-inset-left));--sr:max(8px,env(safe-area-inset-right));--sb:max(6px,env(safe-area-inset-bottom))}
+body.L #hud{max-width:none;padding:0;inset:0;bottom:auto;height:0}
+body.L .bar{position:fixed;top:6px;left:50%;transform:translateX(-50%);width:min(330px,40vw);margin:0}
+body.L .bar .rb{width:36px;height:36px}
+body.L #round{text-align:center;padding:0;font-size:20px}
+body.L #reach{position:fixed;top:48px;left:50%;transform:translateX(-50%);margin:0;width:max-content;max-width:40vw}
+body.L #ps{display:block}
+body.L .p{position:fixed;width:clamp(150px,24vw,210px);min-height:62px;padding:5px 8px 5px 60px;border-radius:16px;border-width:3px}
+body.L .p.tl{top:6px;left:var(--sl)}
+body.L .p.tr{top:6px;right:var(--sr);padding:5px 60px 5px 8px;text-align:right}
+body.L .p.bl{bottom:var(--sb);left:var(--sl)}
+body.L .p.br{bottom:var(--sb);right:var(--sr);padding:5px 60px 5px 8px;text-align:right}
+body.L .p .f{width:56px;height:60px;border-radius:0 0 0 12px}
+body.L .p .f svg{width:58px}
+body.L .p.tr .f,body.L .p.br .f{left:auto;right:-1px;border-radius:0 0 12px 0}
+body.L .p .m{font-size:20px}
+body.L .p .n{font-size:13px}
+body.L .p.on{transform:scale(1.06)}
+body.L .p .rk{display:block;position:absolute;top:-7px;font:900 17px/1 var(--d);font-style:normal;color:#fff;background:var(--rc,#8a94a6);border:2.5px solid #fff;border-radius:10px;padding:3px 6px 2px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+body.L .p .rk small{font-size:10px;margin-left:1px}
+body.L .p.tl .rk,body.L .p.bl .rk{right:-8px}
+body.L .p.tr .rk,body.L .p.br .rk{left:-8px}
+body.L .p .rk.r1{--rc:linear-gradient(#ffcf3a,#f08a00)}
+body.L .p .rk.r2{--rc:linear-gradient(#b9c6d8,#7d8ba3)}
+body.L .p .rk.r3{--rc:linear-gradient(#e0a070,#b06a35)}
+body.L .p .r{top:auto;bottom:-9px}
+body.L #panel{left:50%;right:auto;transform:translateX(-50%);width:min(470px,64vw);max-width:none;max-height:calc(100% - 60px);overflow-y:auto;border-radius:20px 20px 0 0;padding:9px 12px calc(9px + env(safe-area-inset-bottom))}
+body.L #panel.slim{width:min(470px,64vw)}
+body.L .lv svg{width:28px}
+body.L .lv b{font-size:15px}
+body.L .lv button{padding:3px 1px 5px}
+body.L .h{margin-bottom:5px;font-size:16px}
+body.L #timer{bottom:auto;top:50px}
+body.L #sheet{align-items:center}
+body.L #sheet>div{border-radius:22px;max-width:560px;max-height:92%;width:calc(100% - 40px)}
+body.L #toast{top:22%}
+body.L #cut .bn{height:min(240px,62vh)}
+body.L #cut.mono .tx{top:12%}
+body.L #cut.mono .pt{bottom:6%;width:210px;margin-left:-105px}
+body.L .p .rk{width:max-content;height:auto;left:auto;right:auto;bottom:auto;z-index:2}
+body.L .p.tl .rk,body.L .p.bl .rk{right:-8px}
+body.L .p.tr .rk,body.L .p.br .rk{left:-8px}
+body.L .seg{margin-bottom:6px}
+body.L .seg button{min-height:38px}
+body.L .go.roll{width:96px;min-height:62px;font-size:22px}
+body.L .go{min-height:46px}
+body.L .g{height:24px}
+body.L .gw p{margin-top:4px}
+body.L .hand{margin-bottom:6px}
+body.L .cd{min-height:38px}
+/* 横画面のサイコロ：盤の真ん中に浮かべる */
+body.L #panel.mid{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(430px,52vw);border-radius:22px;background:rgba(255,255,255,.9);box-shadow:0 6px 0 rgba(29,43,83,.2);padding:9px 11px;animation:pop .22s ease-out}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.85);opacity:0}}
+body.L #panel.mid{width:min(310px,40vw);padding:7px 8px;background:rgba(255,255,255,.86)}
+body.L #panel.mid .seg{gap:4px;margin-bottom:5px}
+body.L #panel.mid .seg button{min-height:32px;border-radius:10px}
+body.L #panel.mid .seg button b{font-size:16px}
+body.L #panel.mid .seg button span{font-size:11px;margin-left:3px}
+body.L #panel.mid .go.roll{width:76px;min-height:52px;font-size:19px;border-radius:18px}
+body.L #panel.mid .g{height:20px}
+body.L #panel.mid .gw p{font-size:11px;line-height:1.2}
+body.L #panel.mid .row{gap:6px}
+body.L #title{flex-direction:row;justify-content:space-evenly;align-items:center;padding:12px calc(var(--sr) + 10px) 12px calc(var(--sl) + 10px)}
+body.L #title .logo b{font-size:min(80px,19vh)}
+body.L #title .logo p{margin-top:12px;font-size:14px}
+body.L #title .tb{max-width:330px;gap:9px}
+body.L #title .tb .go{min-height:50px;font-size:19px}
+body.L .scr{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+/* 横画面の選択パネル：右から出す（盤は左に寄せて見せる） */
+body.L #panel.side{left:auto;right:var(--sr);top:50%;bottom:auto;transform:translateY(-50%);width:min(400px,47vw);max-height:calc(100% - 16px);border-radius:22px;padding:11px 12px;box-shadow:0 6px 0 rgba(29,43,83,.2);animation:sl .22s ease-out;z-index:5}
+@keyframes sl{from{transform:translate(30px,-50%);opacity:0}}
+body.L #setup>*{max-width:760px}
+body.L .ch{grid-template-columns:repeat(3,1fr)}
+body.L:has(#result:not([hidden])) #hud,body.L:has(#result:not([hidden])) #pills{display:none}
+body.L #result{display:grid;grid-template-columns:minmax(0,390px) minmax(0,360px);justify-content:center;align-content:center;column-gap:22px;row-gap:8px;grid-auto-flow:row dense}
+body.L #result>h2,body.L #result>p{grid-column:1/-1}
+body.L #result>h2{font-size:28px}
+body.L #result>.rk{grid-column:1;grid-row:span 3}
+body.L #result>*:not(h2):not(p):not(.rk){grid-column:2;width:100%}

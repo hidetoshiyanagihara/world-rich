@@ -1,6 +1,6 @@
 // 画面を実際に押して最後まで遊ぶ検証
 import {open} from './shot.mjs';
-const N=+(process.argv[2]??4); const {b,p}=await open('file:///home/claude/world-rich/dist/index.html'); let err=0; p.on('pageerror',()=>err++);
+const N=+(process.argv[2]??4); const {b,p}=await open('file:///home/claude/world-rich/dist/index.html',+(process.env.WW||390),+(process.env.HH||844)); let err=0; p.on('pageerror',()=>err++);
 await p.waitForFunction('window.__wr',null,{timeout:60000}); await p.evaluate(()=>{__wr.W.manual=true});
 for(let g=0;g<N;g++){ const r=await p.evaluate(async g=>{ const c=q=>document.querySelector(q), click=q=>{const e=c(q); if(e&&!e.disabled&&e.offsetParent!==null){e.click();return true}return false}; const step=async n=>{for(let i=0;i<n;i++){__wr.W.frame(1/30,false);for(let k=0;k<6;k++)await null;}};
  click('#rt'); click('#tp'); click(`#setup [data-n="${3-g%3}"]`); click('#sg'); const t0=__wr.clock.now; const seen={}; let badMoney=0,overflow=0,idle=0; let last='';

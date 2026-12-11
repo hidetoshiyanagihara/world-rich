@@ -1,1 +1,1 @@
-{"name":"WORLD RICH","short_name":"WORLD RICH","start_url":"./","display":"standalone","orientation":"portrait","background_color":"#6fc0f2","theme_color":"#6fc0f2","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{"name":"WORLD RICH","short_name":"WORLD RICH","start_url":"./","display":"standalone","orientation":"any","background_color":"#6fc0f2","theme_color":"#6fc0f2","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
