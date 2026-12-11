@@ -211,11 +211,11 @@ let dlP: Promise<any> | null = null; const downloads = () => (dlP ??= (async () 
 async function makeClip() {
   const m = moment(); if (!m || filming) return; unlock(); filming = true; let stop = false; const out = document.createElement('canvas'), box = $('clip'); box.hidden = false;
   box.innerHTML = `<div class="cbx"><div class="cv"></div><p id="cs">動画を作っています…</p><button class="gh" id="cx">やめる</button></div>`; box.querySelector('.cv')!.append(out); on('cx', () => { stop = true; });
-  const keep = { yaw: W.userYaw, zoom: W.userZoom }; W.r.resize(405, 720, 720 / 405); let blob: Blob | null = null;
+  const keep = { yaw: W.userYaw, zoom: W.userZoom }; W.r.fov = 0.8; W.r.resize(405, 720, 720 / 405); let blob: Blob | null = null;
   try { blob = await film({ W, tape, final: S, moment: m, names: S.players.map((_, i) => vname(i)), looks, theme: my.equip.board, me, site: NET ? location.host + location.pathname.replace(/\/$/, '') : 'claude.ai/artifact/7Kzds9LFjdzLyEMghxYn6D', abort: () => stop }, out, sec => { const p = document.getElementById('cs'); if (p) p.textContent = `動画を作っています… ${Math.floor(sec)}秒`; }); }
   catch (e) { console.error(e); toast('この端末では動画を作れませんでした', 2); }
   // 盤面を試合の最後の状態にもどす
-  W.userYaw = keep.yaw; W.userZoom = keep.zoom; refit(); W.reset(S.players.map(p => p.char), looks); W.setTheme(my.equip.board); cash = S.players.map(p => p.cash); sync(); W.overview(); filming = false;
+  W.userYaw = keep.yaw; W.userZoom = keep.zoom; filming = false; refit(); W.reset(S.players.map(p => p.char), looks); W.setTheme(my.equip.board); cash = S.players.map(p => p.cash); sync(); W.overview();
   const f = afterFilm; afterFilm = null; f?.();
   if (!blob) { box.hidden = true; box.innerHTML = ''; return; }
   const url = URL.createObjectURL(blob), mb = (blob.size / 1048576).toFixed(1);
@@ -246,7 +246,7 @@ function menu() { sheet(`<h3>メニュー</h3><div class="col"><button class="gh
 // ---- 起動 ----
 function boot() {
   const cv = $('cv') as HTMLCanvasElement; try { W = new World(cv); } catch { document.body.innerHTML = '<p style="padding:40px 24px">この端末のブラウザでは3D画面を表示できません。SafariかChromeの最新版でお試しください。</p>'; return; }
-  let dpr = Math.min(2, devicePixelRatio || 1); const fit = () => { if (filming) return; document.body.classList.toggle('L', landscape()); W.topH = landscape() ? 46 : 92; W.r.resize(innerWidth, innerHeight, dpr); hud(); if (!$('title').hidden) W.title(); else W.overview(); }; refit = fit; addEventListener('resize', fit); fit(); if (!NET) setTimeout(downloads, 0);
+  let dpr = Math.min(2, devicePixelRatio || 1); const fit = () => { if (filming) return; document.body.classList.toggle('L', landscape()); W.topH = landscape() ? 46 : 92; W.r.fov = landscape() ? 0.6 : 0.8; W.r.resize(innerWidth, innerHeight, dpr); hud(); if (!$('title').hidden) W.title(); else W.overview(); }; refit = fit; addEventListener('resize', fit); fit(); if (!NET) setTimeout(downloads, 0);
   // 重い端末では解像度を自動で下げる
   let fc = 0, ft = performance.now(); const t0 = performance.now(); W.onFrame = () => { drawPills(); gaugeOn?.(clock.now); const tm = $('timer'), sec = online && S?.turn === me && S.phase !== 'over' && !$('panel').hidden ? Math.ceil((online.due - performance.now()) / 1000) : 99; tm.hidden = sec > 20; if (sec <= 20) tm.textContent = `残り${Math.max(0, sec)}秒`; $('bStamp').hidden = !online; if (++fc === 90) { const n = performance.now(), fps = 90000 / (n - ft); fc = 0; ft = n; if (fps < 38 && fps > 4 && dpr > 1 && !document.hidden && n - t0 > 4000) { dpr = Math.max(1, dpr - 0.35); W.r.resize(innerWidth, innerHeight, dpr); } } };
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });

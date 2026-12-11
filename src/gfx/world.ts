@@ -63,16 +63,17 @@ export class World {
   overview(close = 1) {
     const asp = this.r.W / this.r.H, half = 7.5, pitch = 0.74, tf = Math.tan(this.r.fov / 2), hf = Math.atan(tf * asp), yaw = Math.PI / 4;
     if (asp <= 1) { const dist = Math.max(half / Math.tan(hf), 17) * close; this.want = { target: this.shifted([0, 0, 0], dist, pitch), dist, pitch, yaw }; this.orbit = false; this.ease = 3.2; return; }
-    // 横画面：上のバーと下の操作パネルの間に、盤の手前の角から奥の建物までが収まる距離を探す
-    const D = 7.7, sp = Math.sin(pitch), cp = Math.cos(pitch), pe = this.panelH * 0.75, avail = Math.max(0.35, (this.r.H - this.topH - pe) / this.r.H) * 2 * 0.94;
-    const yN = (d: number) => (D * sp) / (d - D * cp) / tf, yF = (d: number) => (D * sp + 1.6 * cp) / (d + D * cp) / tf;
-    let lo = 10, hi = 80; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (yN(m) + yF(m) > avail) lo = m; else hi = m; }
-    const ae = (this.r.W - this.panelW) / this.r.H, dist = Math.max(hi, half / (tf * ae) / 0.96) * close, mid = (yF(dist) - yN(dist)) / 2, frac = ((pe - this.topH) / this.r.H - mid) / 2;
-    const h = 2 * tf * dist, up = -h * frac / sp, s = Math.SQRT1_2, side = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist;
-    this.want = { target: [-up * s + side * s, 0, -up * s - side * s], dist, pitch, yaw }; this.orbit = false; this.ease = 3.2;
+    // 横画面：盤の手前の角から奥の角までが画面の高さいっぱいに収まる距離（盤を大きく見せる。サイコロは盤の真ん中に浮かぶ）
+    const D = 7.7, P = 0.66, sp = Math.sin(P), cp = Math.cos(P), side = this.panelW > 0, avail = (side ? 1.9 : 2.12) / close, off = side ? this.topH / this.r.H : 0;
+    // u：注視点を手前へずらす量。手前の角(yN)と奥の角(yF)が上下に釣り合うように決める
+    const yN = (d: number, u: number) => ((D - u) * sp) / (d - (D - u) * cp) / tf, yF = (d: number, u: number) => ((D + u) * sp + 1.0 * cp) / (d + (D + u) * cp) / tf;
+    const top = side ? 1 - off * 2 : 0.94, center = (d: number) => { let a = -6, b = 6; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (yF(d, m) < top) a = m; else b = m; } return a; }; // 奥の角を画面の上端に合わせ、手前の角は少し下にはみ出してよい
+    let lo = 6, hi = 120; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2, u = center(m); if (yN(m, u) + yF(m, u) > avail) lo = m; else hi = m; }
+    const ae = (this.r.W - this.panelW) / this.r.H, dist = Math.max(hi, side ? half / (tf * ae) / 0.96 : 0), uu = center(dist), s = Math.SQRT1_2, sx = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist, up = -uu;
+    this.want = { target: [-up * s + sx * s, 0, -up * s - sx * s], dist, pitch: P, yaw }; this.orbit = false; this.ease = 3.2;
   }
-  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (L ? 0.82 : asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 1 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
-  title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18, pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
+  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (L ? 0.82 * Math.tan(0.4) / Math.tan(this.r.fov / 2) : asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 1 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
+  title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18 * Math.tan(0.4) / Math.tan(this.r.fov / 2), pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
   screen(i: number, y = 0.4, z = 0): [number, number, number] { return this.r.project(M.local(i, 0, z, y)); }
   pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < N; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }
 
