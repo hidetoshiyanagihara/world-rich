@@ -1,0 +1,2 @@
+{ "name":"world-rich","private":true,"type":"module",
+  "scripts":{"test":"tsx --test test/*.test.ts","sim":"tsx tools/sim.ts","build":"node tools/build.mjs","check":"tsc --noEmit"} }

@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ITEMS, RATES, PITY, COST, BACK, pull, itemRate, reward, equipOk } from '../src/engine/gacha.ts';
+const start = (coins = 1e7) => ({ coins, pity: 0, items: [] as string[] });
+const seq = (a: number[]) => { let i = 0; return () => a[i++ % a.length]; };
+test('表示する確率の合計は100%', () => { assert.ok(Math.abs(Object.values(RATES).reduce((a, b) => a + b) - 1) < 1e-9); assert.ok(Math.abs(ITEMS.reduce((a, t) => a + itemRate(t.id), 0) - 1) < 1e-9); });
+test('景品は30種類以上・idは重複なし・全キャラに衣装がある', () => { assert.ok(ITEMS.length >= 30); assert.equal(new Set(ITEMS.map(i => i.id)).size, ITEMS.length); for (const c of ['haru', 'riri', 'gen', 'sora', 'koto', 'mogu']) assert.equal(ITEMS.filter(i => i.char === c).length, 2); });
+test('1回引くとコインが減り景品が増える', () => { const r = pull(start(COST), seq([0.5, 0])); assert.equal(r.state.coins, 0); assert.deepEqual(r.state.items, [r.item.id]); assert.equal(r.dup, false); });
+test('コインが足りなければ引けない', () => { assert.throws(() => pull(start(COST - 1), Math.random)); });
+test('持っている景品が出たらコインが戻る', () => { const a = pull(start(), seq([0.5, 0])), b = pull(a.state, seq([0.5, 0])); assert.equal(b.item.id, a.item.id); assert.equal(b.dup, true); assert.equal(b.state.items.length, 1); assert.equal(b.state.coins, a.state.coins - COST + BACK[b.item.rare]); });
+test('30回目までに必ず最高レアが出て、出たら数え直す', () => { let s = start(); for (let i = 0; i < PITY - 1; i++) { const r = pull(s, seq([0, 0])); assert.notEqual(r.item.rare, 'SSR'); s = r.state; } const r = pull(s, seq([0, 0])); assert.equal(r.item.rare, 'SSR'); assert.equal(r.state.pity, 0); });
+test('実際に出る割合が表示確率と一致する', () => { let n = { N: 0, R: 0, SR: 0, SSR: 0 } as any; const N = 40000; for (let i = 0; i < N; i++) n[pull(start(), Math.random).item.rare]++; for (const k in RATES) assert.ok(Math.abs(n[k] / N - (RATES as any)[k]) < 0.012, k); });
+test('元の状態を書き換えない', () => { const s = start(); pull(s, Math.random); assert.deepEqual(s, start()); });
+test('順位が上ほどコインが多い', () => { assert.ok(reward(1) > reward(2) && reward(2) > reward(3) && reward(4) > 0); });
+test('持っていない物・別の種類の物は装備できない', () => { const d = ITEMS.find(i => i.kind === 'dice')!, c = ITEMS.find(i => i.kind === 'cos')!; assert.ok(equipOk([d.id], 'dice', d.id)); assert.ok(!equipOk([], 'dice', d.id)); assert.ok(!equipOk([d.id], 'land', d.id)); assert.ok(equipOk([c.id], 'cos:' + c.char, c.id)); assert.ok(!equipOk([c.id], 'cos:xxx', c.id)); assert.ok(equipOk([], 'dice', '')); });
