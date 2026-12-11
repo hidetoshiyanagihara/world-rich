@@ -6,7 +6,7 @@ const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SER
 const ok = (r: any) => { if (r.error) throw r.error; return r.data; };
 const sig = (r: Room) => [r.status, r.seq, r.size, r.host, r.stamps.at(-1)?.n ?? 0, r.seats.map(s => (s.player ?? '') + s.char).join()].join('|');
 const prof = (p: Profile) => { const { id: _i, rev: _r, ...x } = p; return x; };
-const P = 'id,rev,name,coins,pity,items,equip,cpu_day,cpu_count,cpu_at,handover';
+const P = 'id,rev,name,coins,pity,items,equip,cpu_day,cpu_count,cpu_at,handover,rate,rgames';
 const db: Db = {
   async tokenOwner(h) { return ok(await sb.from('wr_tokens').select('player').eq('hash', h).maybeSingle())?.player ?? null; },
   async addToken(hash, player) { ok(await sb.from('wr_tokens').insert({ hash, player })); },
@@ -19,6 +19,8 @@ const db: Db = {
   async saveRoom(r) { const { justOver: _j, ...data } = r as any; return ok(await sb.from('wr_rooms').update({ ver: r.ver + 1, sig: sig(r), data, updated_at: new Date().toISOString() }).eq('code', r.code).eq('ver', r.ver).select('code')).length === 1; },
   async addResults(rows) { ok(await sb.from('wr_results').insert(rows.map(r => ({ ...r, at: new Date(r.at).toISOString() })))); },
   async ranking(p, since) { return ok(await sb.rpc('wr_ranking', { p, since: new Date(since).toISOString() })); },
+  async topRates() { return (ok(await sb.from('wr_players').select('id,name,rate,rgames').gt('rgames', 0).order('rate', { ascending: false }).limit(50)) as any[]).map(r => ({ player: r.id, name: r.name, rate: r.rate, rgames: r.rgames })); },
+  async deleteTokens(p) { ok(await sb.from('wr_tokens').delete().eq('player', p)); },
 };
 const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type,apikey,authorization,x-wr', 'Access-Control-Allow-Methods': 'POST,OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 Deno.serve(async (q: Request) => {

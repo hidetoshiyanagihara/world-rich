@@ -2,13 +2,15 @@
 import { pull, reward, equipOk, GIFT } from './engine/gacha.ts';
 declare const __NET__: boolean;
 export const NET = __NET__;
-export interface Me { name: string; coins: number; pity: number; items: string[]; equip: Record<string, string> }
+export interface Me { name: string; coins: number; pity: number; items: string[]; equip: Record<string, string>; rate?: number; rgames?: number }
 export const load = (k: string) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 export const store = (k: string, v: unknown) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境でも遊べる */ } };
 const blank = (): Me => ({ name: '', coins: GIFT, pity: 0, items: [], equip: {} });
 export let my: Me = { ...blank(), ...(load('wr-me') ?? {}) };
 export let token: string | null = load('wr-token');
 const set = (m: Me) => { my = m; store('wr-me', m); return m; };
+/** この端末の記録をすべて消す */
+export function wipe() { for (const k of ['wr-me', 'wr-token', 'wr-room', 'wr-save-1', 'wr-opt']) store(k, null); try { for (const k of Object.keys(localStorage)) if (k.startsWith('wr-')) localStorage.removeItem(k); } catch { /* 使えない環境 */ } token = null; my = blank(); }
 export const DEV = NET && location.hostname === 'localhost';
 const BASE = DEV ? '/api' : 'https://lbiznsgwdwhdgwvdlcdj.supabase.co/functions/v1/game';
 export const RT = DEV ? '' : 'wss://lbiznsgwdwhdgwvdlcdj.supabase.co/realtime/v1/websocket?vsn=1.0.0&apikey=';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handle, TURN_MS } from '../server/core.ts';
+import { handle, TURN_MS, sha } from '../server/core.ts';
 import { memoryDb } from '../server/memory.ts';
 import { cpuAction } from '../src/engine/ai.ts';
 
@@ -33,3 +33,37 @@ test('引き継ぎコードで別の端末から同じデータを使える。�
 test('名前は10文字まで・空は断る', async () => { const x = setup(); await fails(x.call(null, { op: 'hello', name: '　 ' }), /名前/); const r = await x.call(null, { op: 'hello', name: 'あいうえおかきくけこさしす' }); assert.equal(r.me.name.length, 10); });
 test('スタンプは部屋の全員に届く。持っていないスタンプは使えない', async () => { const x = setup(); const { ts, code } = await room(x, ['A', 'B']); await x.call(ts[0], { op: 'start', code }); await x.call(ts[0], { op: 'stamp', code, id: 'f_hi' }); const v = await x.call(ts[1], { op: 'sync', code, since: 0 }); assert.equal(v.stamps.at(-1).id, 'f_hi'); await fails(x.call(ts[0], { op: 'stamp', code, id: 's_lucky' }), /持っていません/); });
 test('待合室から抜けられる。作った人が抜けたら次の人が引き継ぐ', async () => { const x = setup(); const { ts, code } = await room(x, ['A', 'B'], 3); await x.call(ts[0], { op: 'leave', code }); const v = await x.call(ts[1], { op: 'sync', code, since: 0 }); assert.equal(v.seats.length, 1); assert.equal(v.host, true); });
+
+// ---- ランクマッチ ----
+test('ランクマッチ：1人目は待ち、2人目でレートの近い相手と2人対戦が始まる', async () => {
+  const x = setup(); const a = await join(x, 'A'), b = await join(x, 'B');
+  const r1 = await x.call(a, { op: 'rank', char: 'haru' }); assert.equal(r1.waiting, true); assert.equal(r1.code, undefined);
+  const r2 = await x.call(b, { op: 'rank', char: 'gen' }); assert.match(r2.code, /^[2-9A-HJKMNP-Z]{6}$/);
+  const r3 = await x.call(a, { op: 'rank', char: 'haru' }); assert.equal(r3.code, r2.code, '待っていた人にも同じ部屋が届く');
+  const v = await x.call(a, { op: 'sync', code: r2.code, since: 0 }); assert.equal(v.status, 'play'); assert.equal(v.ranked, true); assert.equal(v.seats.length, 2); assert.ok(v.seats.every((s: any) => !s.cpu));
+});
+test('ランクマッチ：レートが離れていると、待ち時間が短いうちは組まない', async () => {
+  const x = setup(); const a = await join(x, 'A'), b = await join(x, 'B'); const pa = (await x.db.tokenOwner(await sha(a)))!; const p = (await x.db.player(pa))!; p.rate = 1600; await x.db.savePlayer(p);
+  await x.call(a, { op: 'rank', char: 'haru' }); assert.equal((await x.call(b, { op: 'rank', char: 'gen' })).waiting, true);
+  for (let k = 0; k < 8; k++) { x.tick(5000); await x.call(a, { op: 'rank', char: 'haru' }); } x.tick(5000); assert.ok((await x.call(b, { op: 'rank', char: 'gen' })).code, '長く待つと範囲が広がって組める');
+});
+test('ランクマッチ：やめると待ち行列から外れる。返事がない人も外れる', async () => {
+  const x = setup(); const a = await join(x, 'A'), b = await join(x, 'B'), c = await join(x, 'C');
+  await x.call(a, { op: 'rank', char: 'haru' }); await x.call(a, { op: 'rank_cancel' }); assert.equal((await x.call(b, { op: 'rank', char: 'gen' })).waiting, true);
+  x.tick(20000); assert.equal((await x.call(c, { op: 'rank', char: 'riri' })).waiting, true, 'Bは20秒返事がないので外れている');
+});
+test('ランクマッチの決着でレートが動き、勝った人は上がる。合計は変わらない', async () => {
+  const x = setup(); const a = await join(x, 'A'), b = await join(x, 'B'); await x.call(a, { op: 'rank', char: 'haru' }); const { code } = await x.call(b, { op: 'rank', char: 'gen' });
+  await playOut(x, code, [a, b]); const v = await x.call(a, { op: 'sync', code, since: 0 }); const ma = await x.call(a, { op: 'me' }), mb = await x.call(b, { op: 'me' });
+  assert.equal(ma.rate + mb.rate, 2000); assert.notEqual(ma.rate, 1000); assert.equal(ma.rgames, 1);
+  const win = v.state.ranking[0] === v.you ? ma : mb; assert.ok(win.rate > 1000); assert.equal(v.delta.length, 2); assert.equal(v.delta[0] + v.delta[1], 0);
+  const r = await x.call(a, { op: 'ranking' }); assert.equal(r.rate.length, 2); assert.ok(r.rate[0].rate >= r.rate[1].rate);
+});
+test('ふつうの部屋の対戦ではレートは動かない', async () => {
+  const x = setup(); const { ts, code } = await room(x, ['A', 'B']); await x.call(ts[0], { op: 'start', code }); await playOut(x, code, ts); assert.equal((await x.call(ts[0], { op: 'me' })).rate, 1000);
+});
+// ---- データ削除 ----
+test('アカウントを削除すると名前と景品が消え、その鍵は使えなくなる', async () => {
+  const x = setup(); const a = await join(x, 'たろう'); await x.call(a, { op: 'gacha', n: 1 }); const r = await x.call(a, { op: 'delete' }); assert.equal(r.ok, true);
+  await fails(x.call(a, { op: 'me' }), /ログイン/);
+});

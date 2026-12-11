@@ -9,14 +9,14 @@ import { portrait } from './portrait.ts';
 import { sfx, unlock } from './audio.ts';
 export interface Seat { name: string; char: CharId; equip: Record<string, string>; cpu: boolean; host: boolean; on: boolean }
 export interface Entry { seq: number; by: number; a: Action | null; auto: boolean; events: Ev[]; state: State }
-export interface View { code: string; status: 'lobby' | 'play' | 'over'; size: number; host: boolean; you: number; game: string; seq: number; left: number; stamps: { n: number; seat: number; id: string }[]; seats: (Seat | null)[]; state: State | null; entries: Entry[] }
+export interface View { ranked?: boolean; rates?: number[] | null; delta?: number[] | null; code: string; status: 'lobby' | 'play' | 'over'; size: number; host: boolean; you: number; game: string; seq: number; left: number; stamps: { n: number; seat: number; id: string }[]; seats: (Seat | null)[]; state: State | null; entries: Entry[] }
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const on = (id: string, f: () => void) => { const b = $(id); if (b) b.onclick = () => { unlock(); sfx.tap(); f(); }; };
 
 /** 部屋との接続。通知が来たら取りに行き、来なくても数秒ごとに確かめる */
 export class Conn {
-  v!: View; q: Entry[] = []; last = 0; due = 0; closed = false; onStamp: (seat: number, id: string) => void = () => {}; onView: () => void = () => {}; private ears: (() => void)[] = []; private ws: WebSocket | null = null; private t: any; private beat: any; private busy = false; private again = false; private sn = -1; private bad = 0; private heard = false;
+  v!: View; q: Entry[] = []; last = 0; due = 0; closed = false; onStamp: (seat: number, id: string) => void = () => {}; onView: () => void = () => {}; private ears: (() => void)[] = []; private ws: WebSocket | null = null; private t: any; private beat: any; private busy = false; private again = false; private sn = -1; private bad = 0; private heard = false; private gap = 2000;
   constructor(public code: string) {}
   async open(v: View) { this.take(v, true); this.loop(); this.listen(); document.addEventListener('visibilitychange', this.wake); }
   private wake = () => { if (!document.hidden && !this.closed) { this.poll(); if (!this.ws) this.listen(); } };
@@ -27,8 +27,11 @@ export class Conn {
     const ng = !this.v || v.game !== this.v.game; if (ng) { this.q = []; this.last = 0; } else if (v.seq < this.v.seq) return; this.v = v; this.due = performance.now() + v.left;
     for (const e of v.entries) if (e.seq > this.last) { this.q.push(e); this.last = e.seq; } const top = v.stamps.at(-1)?.n ?? 0; if (first || this.sn < 0) this.sn = top; for (const s of v.stamps) if (s.n > this.sn) this.onStamp(s.seat, s.id); this.sn = Math.max(this.sn, top); this.onView(); this.ring();
   }
-  async poll() { if (this.closed) return; if (this.busy) { this.again = true; return; } this.busy = true; try { do { this.again = false; this.take(await api('sync', { code: this.code, since: this.last })); this.bad = 0; } while (this.again && !this.closed); } catch (e) { this.bad++; if (this.bad === 2) oops(e); if (e instanceof NetError && e.refused) { this.close(); } } this.busy = false; }
-  private loop() { this.t = setTimeout(async () => { if (!document.hidden) await this.poll(); if (!this.closed) this.loop(); }, this.heard && this.ws?.readyState === 1 ? 6000 : 2000); }
+  async poll() { if (this.closed) return; if (this.busy) { this.again = true; return; } this.busy = true; try { do { this.again = false; const before = this.key(); this.take(await api('sync', { code: this.code, since: this.last })); this.bad = 0; this.gap = this.key() !== before ? 2000 : Math.min(4000, this.gap + 500); } while (this.again && !this.closed); } catch (e) { this.bad++; if (this.bad === 2) oops(e); if (e instanceof NetError && e.refused) { this.close(); } } this.busy = false; }
+  private key() { const v = this.v; return v ? `${v.seq}|${v.status}|${v.stamps.at(-1)?.n ?? 0}|${v.seats.map(s => (s ? s.char + s.on : '-')).join()}` : ''; }
+  /** 問い合わせの間隔：変化がないほど間をあける。自分が考えている間や、通知が届く間はさらに減らす。画面を閉じている間は止める */
+  private wait() { const v = this.v, mine = v?.status === 'play' && v.state?.turn === v.you && this.q.length === 0; if (this.heard && this.ws?.readyState === 1) return 12000; if (mine) return 7000; if (v?.status === 'lobby') return Math.max(this.gap, 3000); return this.gap; }
+  private loop() { this.t = setTimeout(async () => { if (!document.hidden) await this.poll(); if (!this.closed) this.loop(); }, this.wait()); }
   private listen() { if (!RT || this.closed) return; try { const ws = this.ws = new WebSocket(RT + KEY); let ref = 1; const topic = 'realtime:wr-' + this.code; ws.onopen = () => { ws.send(JSON.stringify({ topic, event: 'phx_join', payload: { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, postgres_changes: [], private: false } }, ref: String(ref), join_ref: '1' })); clearInterval(this.beat); this.beat = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++ref) })); }, 25000); }; ws.onmessage = m => { try { if (JSON.parse(m.data).event === 'broadcast') { this.heard = true; this.poll(); } } catch { /* 読めない通知は無視 */ } }; ws.onclose = () => { if (this.ws === ws) { this.ws = null; this.heard = false; if (!this.closed) setTimeout(() => !document.hidden && !this.ws && this.listen(), 4000); } }; } catch { this.ws = null; } }
   async send(op: string, body: Record<string, unknown> = {}) { this.take(await api(op, { code: this.code, since: this.last, ...body })); }
 }
@@ -48,6 +51,27 @@ export function lounge(join = '') {
     on('pgb', () => { clearUrl(); H.title(); }); on('hv', handover); $('page').querySelectorAll<HTMLElement>('[data-c]').forEach(b => (b.onclick = () => { sfx.tap(); const keep = ($('nm') as HTMLInputElement).value, kc = ($('cd') as HTMLInputElement | null)?.value, x = document.querySelector('.crow')!.scrollLeft; H.setChar(b.dataset.c as CharId); draw(); ($('nm') as HTMLInputElement).value = keep; if (kc) ($('cd') as HTMLInputElement).value = kc; document.querySelector('.crow')!.scrollLeft = x; }));
     let busy = false; const run = async (f: () => Promise<View>, b: string) => { if (busy) return; busy = true; const el = $(b) as HTMLButtonElement; el.disabled = true; try { await saveName(); await enter(await f()); } catch (e) { oops(e); el.disabled = false; } busy = false; };
     on('oc', () => run(() => api('create', { char: H.char(), size: 4 }), 'oc')); on('oj', () => run(() => api('join', { code: join || ($('cd') as HTMLInputElement).value, char: H.char() }), 'oj')); }; draw();
+}
+/** ランクマッチ：レートが近い人と1対1。待つほど相手の幅が広がる */
+let seeking = 0;
+export function rankMatch() {
+  leave(); H.show('page'); const my0 = my.rate ?? 1000;
+  const draw = () => { $('page').innerHTML = `${head('ランクマッチ')}<div class="rate"><small>あなたのレート</small><b>${my.rate ?? 1000}</b><span>${my.rgames ? `${my.rgames}試合` : 'はじめは1000から'}</span></div>${token ? '' : nameBox()}<div><h3>キャラを選ぶ</h3>${charRow(H.char())}</div><button class="go" id="rs" style="width:100%;min-height:64px;font-size:21px">対戦相手をさがす</button><p class="note">レートの近い人と1対1で対戦します。勝つとレートが上がり、負けると下がります。<br>強い相手に勝つほど大きく上がります。景品はレートに関係ありません。</p>`;
+    on('pgb', () => { H.title(); }); $('page').querySelectorAll<HTMLElement>('[data-c]').forEach(b => (b.onclick = () => { sfx.tap(); const keep = ($('nm') as HTMLInputElement | null)?.value; H.setChar(b.dataset.c as CharId); draw(); if (keep !== undefined) ($('nm') as HTMLInputElement).value = keep; }));
+    on('rs', async () => { const el = $('rs') as HTMLButtonElement; el.disabled = true; try { await saveName(); search(); } catch (e) { oops(e); el.disabled = false; } }); };
+  const search = async () => {
+    const id = ++seeking, t0 = Date.now(); unlock();
+    const show = (n: number) => { $('page').innerHTML = `${head('ランクマッチ')}<div class="seek"><div class="sp"></div><b>対戦相手をさがしています</b><span id="sk">${Math.round((Date.now() - t0) / 1000)}秒</span><small>${n > 1 ? `${n}人が待っています` : 'レートの近い人を待っています'}</small></div><button class="gh" id="rx" style="width:100%">やめる</button><p class="note">待つほど、レートの離れた人とも組むようになります。</p>`; on('rx', cancel); on('pgb', cancel); };
+    const cancel = () => { seeking++; api('rank_cancel').catch(() => {}); draw(); };
+    show(1);
+    while (id === seeking) {
+      let r: any; try { r = await api('rank', { char: H.char() }); } catch (e) { oops(e); if (id === seeking) { seeking++; draw(); } return; }
+      if (id !== seeking) return;
+      if (r.code) { seeking++; sfx.done(); H.toast('相手が見つかりました！', 1.4); for (let k = 0; k < 6; k++) { if (await resume(r.code)) return; await new Promise(f => setTimeout(f, 1000)); } H.toast('部屋に入れませんでした。もう一度さがしてください', 2); draw(); return; }
+      show(r.n ?? 1); await new Promise(f => setTimeout(f, 2500));
+    }
+  };
+  void my0; draw();
 }
 const clearUrl = () => { try { if (location.search) history.replaceState(null, '', location.pathname); } catch { /* 使えない環境 */ } };
 async function enter(v: View) { leave(); clearUrl(); const c = conn = new Conn(v.code); store('wr-room', v.code); await c.open(v); if (v.status === 'lobby') lobby(); else H.play(c); }

@@ -7,5 +7,7 @@ export function memoryDb(): Db { const players = new Map<string, Profile>(), tok
     async room(c) { const r = rooms.get(c); if (!r) return null; return new Error().stack?.includes('core.ts') ? cp(r) : r; }, async newRoom(r) { if (rooms.has(r.code)) return false; rooms.set(r.code, cp(r)); return true; },
     async saveRoom(r) { if (rooms.get(r.code)!.ver !== r.ver) return false; r.ver++; const x = cp(r); delete (x as any).justOver; rooms.set(r.code, x); return true; },
     async addResults(rows) { res.push(...rows); },
+    async topRates() { return [...players.values()].filter(p => (p.rgames ?? 0) > 0).sort((a, b) => (b.rate ?? 1000) - (a.rate ?? 1000)).map(p => ({ player: p.id, name: p.name, rate: p.rate ?? 1000, rgames: p.rgames ?? 0 })); },
+    async deleteTokens(p) { for (const [h, q] of tokens) if (q === p) tokens.delete(h); },
     async ranking(me, since) { const mine = new Set(res.filter(r => r.player === me).map(r => r.game)); const o = new Map<string, any>(); for (const r of res) if (mine.has(r.game) && r.at >= since) { const x = o.get(r.player) ?? { player: r.player, name: players.get(r.player)!.name, games: 0, wins: 0, sum: 0 }; x.games++; x.wins += r.rank === 1 ? 1 : 0; x.sum += r.rank; x.avg = x.sum / x.games; o.set(r.player, x); } return [...o.values()]; },
   }; }
