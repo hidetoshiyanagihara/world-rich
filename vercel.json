@@ -1,1 +1,1 @@
-{"outputDirectory":"site","buildCommand":"","installCommand":"","framework":null}
+{"outputDirectory":"site","buildCommand":"echo site is prebuilt","installCommand":"echo no install","framework":null}
