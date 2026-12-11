@@ -8,14 +8,14 @@ import { sfx, buzz } from '../audio.ts';
 import { lookOf, LAND, THEME, TONE, blend } from '../look.ts';
 import type { Equip, Theme } from '../look.ts';
 
-interface Pawn { root: Node3; head: Node3; body: Node3; ch: CharId; pos: number; mood: M.Mood; until: number; blink: number; hop: number; out: boolean; seat: number; phase: number }
+interface Pawn { root: Node3; inner: Node3; arms: Node3[]; act: string; actT: number; head: Node3; body: Node3; ch: CharId; pos: number; mood: M.Mood; until: number; blink: number; hop: number; out: boolean; seat: number; phase: number }
 interface TileView { root: Node3; base: Node3; lot: Node3; ring: Node3 | null; owner: number | null; level: number; glow: Node3 | null; bump: number }
 export interface View { target: V3; dist: number; pitch: number; yaw: number }
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export class World {
   r: Renderer; tiles: TileView[] = []; pawns: Pawn[] = []; private cache = new Map<string, any[]>(); private balloon: Node3; private globe: Node3; private ring: Node3; private crystals: Node3[] = []; private clouds: Node3[] = []; private dice: Node3[] = []; private glowMesh: any; private glows: { n: Node3; until: number }[] = []; private craneM: Node3; private craneA: Node3; private flagMesh: any;
-  cur: View = { target: [0, 0, 0], dist: 30, pitch: 0.6, yaw: Math.PI / 4 }; want: View = { ...this.cur }; userYaw = 0; userZoom = 1; ease = 3.2; manual = false; private last = 0; private shake = 0; onFrame: () => void = () => {}; orbit = false; panelH = 230; topH = 92; panelW = 0;
+  cur: View = { target: [0, 0, 0], dist: 30, pitch: 0.6, yaw: Math.PI / 4 }; want: View = { ...this.cur }; userYaw = 0; userZoom = 1; ease = 3.2; manual = false; private last = 0; private shake = 0; onFrame: () => void = () => {}; orbit = false; panelH = 230; topH = 92; panelW = 0; ps = 1.75;
   private isle: Node3; private scene: Node3; looks: Equip[] = []; private diceCache = new Map<string, any>(); private atlas: WebGLTexture; private faces: WebGLTexture;
   constructor(cv: HTMLCanvasElement) {
     const r = this.r = new Renderer(cv), root = r.root;
@@ -47,8 +47,7 @@ export class World {
     for (const p of this.pawns) {
       if (p.out) continue; if (p.until && t > p.until) { p.mood = 'normal'; p.until = 0; }
       let m = p.mood; if (m === 'normal') { if (t > p.blink) p.blink = t + 2 + M.rnd() * 3; if (p.blink - t < 0.13) m = 'blink'; }
-      p.head.uvo = [M.MOODS.indexOf(m) / 4, 0]; const b = Math.sin(t * 2.4 + p.phase); p.body.s = [1 - b * 0.018, 1 + b * 0.03, 1 - b * 0.018];
-      const joy = p.mood === 'happy' ? Math.abs(Math.sin(t * 7)) * 0.14 : 0; p.body.p[1] = joy; p.head.p[1] = 0.6 + b * 0.014 + joy - (p.mood === 'sad' ? 0.035 : 0); p.head.r[0] = p.mood === 'sad' ? 0.3 : 0; p.head.r[2] = p.mood === 'happy' ? Math.sin(t * 7) * 0.12 : Math.sin(t * 1.1 + p.phase) * 0.03;
+      p.head.uvo = [M.MOODS.indexOf(m) / 4, 0]; this.pose(p, t);
     }
     for (const tv of this.tiles) if (tv.bump > 0) { tv.bump = Math.max(0, tv.bump - dt * 3.2); tv.root.p[1] = -Math.sin(tv.bump * Math.PI) * 0.09; }
     const fall = this.r.theme.fall; if (fall && draw && this.r.parts.length < 160 && Math.random() < dt * 22) { const a = Math.random() * 20 - 10, b = Math.random() * 20 - 10; this.r.parts.push({ p: [a, 7 + Math.random() * 3, b], v: [0.3 + Math.random() * 0.4, -1.1 - Math.random() * 0.6, 0.2], size: fall === 'snow' ? 0.07 + Math.random() * 0.06 : 0.09, c: fall === 'snow' ? [1, 1, 1] : [1, 0.72, 0.82], life: 6, t: 0, g: 0, soft: fall === 'snow', a: 0.9, spin: 3 + Math.random() * 3, shape: 1 }); }
@@ -87,15 +86,30 @@ export class World {
   reset(chars: CharId[], looks: Equip[] = []) {
     this.looks = looks;
     clearTweens(); this.toneNo++; this.paint(THEME[this.themeId]); for (const p of this.pawns) this.r.root.drop(p.root); this.pawns = []; for (let i = 0; i < N; i++) this.setTile(i, null, -1); this.mark([]); this.dice.forEach(d => (d.show = false)); this.craneM.show = false; this.flying = false; this.r.parts = [];
-    chars.forEach((ch, seat) => { const root = new Node3(), base = this.r.node(M.pawnBase), lk = lookOf(ch, looks[seat]), body = this.r.node(g => M.pawnBody(g, ch, lk)), head = this.r.node(g => M.pawnHead(g, ch, lk)); base.tint = hex(M.OWNER[seat]); head.tex = this.faces; head.p = [0, 0.6, 0]; const in_ = new Node3(); in_.attach(body, head); in_.s = [1, 1, 1]; root.attach(base, in_); root.scale(1.28); root.r[1] = Math.PI / 4; const p: Pawn = { root, head, body, ch, pos: 0, mood: 'normal', until: 0, blink: M.rnd() * 3, hop: 0, out: false, seat, phase: seat * 1.7 }; this.pawns.push(p); this.r.root.attach(root); });
+    chars.forEach((ch, seat) => { const root = new Node3(), base = this.r.node(M.pawnBase), lk = lookOf(ch, looks[seat]), body = this.r.node(g => M.pawnBody(g, ch, lk)), head = this.r.node(g => M.pawnHead(g, ch, lk)); base.tint = hex(M.OWNER[seat]); head.tex = this.faces; head.p = [0, 0.6, 0]; const in_ = new Node3(); const arms = [1, -1].map(sd => { const a = this.r.node(g => M.pawnArm(g, sd, lk)); a.p = M.ARM_AT(sd); return a; }); in_.attach(body, head, ...arms); in_.s = [1, 1, 1]; root.attach(base, in_); root.scale(this.ps); root.r[1] = Math.PI / 4; const p: Pawn = { root, inner: in_, arms, act: '', actT: 0, head, body, ch, pos: 0, mood: 'normal', until: 0, blink: M.rnd() * 3, hop: 0, out: false, seat, phase: seat * 1.7 }; this.pawns.push(p); this.r.root.attach(root); });
     this.pawns.forEach(p => this.place(p));
   }
   private spot(p: Pawn, tile: number): V3 {
-    const same = this.pawns.filter(q => !q.out && q.pos === tile), n = same.length, k = same.indexOf(p); const corner = isCorner(tile); const ox = n <= 1 || k < 0 ? 0 : (k - (n - 1) / 2) * (corner ? 0.5 : 0.36), oz = corner ? 0.3 : 0.42; if (corner) { const a = Math.PI / 4, b = M.tilePos(tile); return [b[0] + Math.cos(a) * ox + Math.sin(a) * oz, 0.39, b[2] - Math.sin(a) * ox + Math.cos(a) * oz]; } return M.local(tile, ox, oz, 0.4);
+    const same = this.pawns.filter(q => !q.out && q.pos === tile), n = same.length, k = same.indexOf(p); const corner = isCorner(tile); const ox = n <= 1 || k < 0 ? 0 : (k - (n - 1) / 2) * (corner ? 0.6 : 0.44), oz = corner ? 0.3 : 0.42; if (corner) { const a = Math.PI / 4, b = M.tilePos(tile); return [b[0] + Math.cos(a) * ox + Math.sin(a) * oz, 0.39, b[2] - Math.sin(a) * ox + Math.cos(a) * oz]; } return M.local(tile, ox, oz, 0.4);
   }
   private place(p: Pawn) { p.root.p = this.spot(p, p.pos); }
   private tidy() { for (const q of this.pawns) if (!q.out) { const a = [...q.root.p] as V3, b = this.spot(q, q.pos); if (Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.01) tween(0.25, k => { q.root.p = [lerp(a[0], b[0], k), b[1], lerp(a[2], b[2], k)]; }); } }
   syncPawn(i: number, pos: number) { this.pawns[i].pos = pos; this.pawns.forEach(p => !p.out && this.place(p)); }
+  /** 全身の動き。mood（ふつう・喜ぶ・落ちこむ）と、一度だけの大きな動き act（cheer：跳んで回ってばんざい／shock：のけぞって震える） */
+  private pose(p: Pawn, t: number) {
+    const b = Math.sin(t * 2.4 + p.phase), I = p.inner, [R, L] = p.arms; let y = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, arm = 0.12 + b * 0.04, armF = 0, jx = 0;
+    p.body.s = [1 - b * 0.018, 1 + b * 0.03, 1 - b * 0.018]; let hy = 0.6 + b * 0.014, hx = 0, hz = Math.sin(t * 1.1 + p.phase) * 0.03;
+    if (p.mood === 'happy') { const j = Math.abs(Math.sin(t * 7)); y = j * 0.16; sy = 1 + j * 0.05; sx = 1 - j * 0.03; arm = 2.35 + Math.sin(t * 14) * 0.35; hz = Math.sin(t * 7) * 0.12; }
+    else if (p.mood === 'sad') { sy = 0.92; sx = 1.04; arm = 0.04; armF = 0.25; hx = 0.32; hy -= 0.05; rz = Math.sin(t * 1.6 + p.phase) * 0.05; }
+    const k = p.act ? (t - p.actT) / 1.35 : 1;
+    if (p.act === 'cheer' && k < 1) { const a = Math.min(1, k / 0.5); y = Math.sin(a * Math.PI) * 0.6 + (a >= 1 ? Math.abs(Math.sin((k - 0.37) * 18)) * 0.12 * (1 - k) : 0); ry = ease.io(a) * Math.PI * 2; arm = 2.5 + Math.sin(t * 16) * 0.3; if (a >= 1 && k < 0.6) { sy = 0.82; sx = 1.12; } hz = Math.sin(t * 9) * 0.14; }
+    else if (p.act === 'shock' && k < 1) { const a = Math.min(1, k / 0.2), back = k < 0.75 ? a : (1 - k) / 0.25; rx = -0.42 * back; y = Math.sin(a * Math.PI) * 0.22; jx = Math.sin(t * 70) * 0.035 * (1 - k); arm = 2.0 + Math.sin(t * 26) * 0.55; armF = -0.3; hx = -0.25 * back; sy = 1 + 0.06 * back; }
+    else if (p.act) p.act = '';
+    I.p = [jx, y, 0]; I.r = [rx, ry, rz]; I.s = [sx, sy, sx];
+    R.r = [armF, 0, arm]; L.r = [armF, 0, -arm];
+    p.head.p[1] = hy; p.head.r[0] = hx; p.head.r[2] = hz;
+  }
+  act(i: number, kind: 'cheer' | 'shock') { const p = this.pawns[i]; if (!p || p.out) return; p.act = kind; p.actT = clock.now; this.mood(i, kind === 'cheer' ? 'happy' : 'sad', 1.8); }
   mood(i: number, m: M.Mood, sec = 2) { const p = this.pawns[i]; if (p) { p.mood = m; p.until = clock.now + sec; } }
   /** tense：最後の何マスをじらすか（高い通行料・勝負どころの手前） */
   async walk(i: number, path: number[], onStep?: (t: number) => void, tense = 0) {
@@ -104,9 +118,9 @@ export class World {
       const slow = k >= path.length - tense, last = k === path.length - 1, a = [...p.root.p] as V3, b = M.local(t, 0, isCorner(t) ? 0 : 0.42, 0.4);
       if (slow) { this.focus(t, last ? 9.5 : 11); sfx.beat(); buzz(30); await wait(last ? 0.45 : 0.2); } else this.focus(t);
       const d = slow ? (last ? 0.55 : 0.4) : 0.235, hop = slow ? 0.95 : 0.55;
-      await tween(d, k2 => { const h = Math.sin(k2 * Math.PI); p.root.p = [lerp(a[0], b[0], k2), b[1] + h * hop, lerp(a[2], b[2], k2)]; p.root.s = [1.28 - h * 0.06, 1.28 + h * 0.12, 1.28 - h * 0.06]; });
-      p.root.scale(1.28); p.pos = t; this.tiles[t].bump = slow ? 1.6 : 1; sfx.step(n++); this.puff(b, slow ? 8 : 3, slow ? 0.16 : 0.1); onStep?.(t);
-      if (slow && last) { this.rumble(0.18); buzz(60); await tween(0.18, k2 => { const s2 = 1 + Math.sin(k2 * Math.PI) * 0.18; p.root.s = [1.28 * s2, 1.28 / s2, 1.28 * s2]; }); p.root.scale(1.28); }
+      await tween(d, k2 => { const h = Math.sin(k2 * Math.PI); p.root.p = [lerp(a[0], b[0], k2), b[1] + h * hop, lerp(a[2], b[2], k2)]; p.root.s = [this.ps * (1 - h * 0.05), this.ps * (1 + h * 0.09), this.ps * (1 - h * 0.05)]; });
+      p.root.scale(this.ps); p.pos = t; this.tiles[t].bump = slow ? 1.6 : 1; sfx.step(n++); this.puff(b, slow ? 8 : 3, slow ? 0.16 : 0.1); onStep?.(t);
+      if (slow && last) { this.rumble(0.18); buzz(60); await tween(0.18, k2 => { const s2 = 1 + Math.sin(k2 * Math.PI) * 0.18; p.root.s = [this.ps * s2, this.ps / s2, this.ps * s2]; }); p.root.scale(this.ps); }
     } this.tidy();
   }
   flying = false;
@@ -114,7 +128,7 @@ export class World {
     const p = this.pawns[i], a = [...p.root.p] as V3, b = M.local(to, 0, 0.42, 0.4); this.flying = true; this.overview(); sfx.whoosh();
     await tween(1.7, k => { const e = ease.io(k), h = Math.sin(k * Math.PI) * 4.2; p.root.p = [lerp(a[0], b[0], e), 0.4 + h, lerp(a[2], b[2], e)]; this.balloon.p = [p.root.p[0], p.root.p[1] + 0.5, p.root.p[2]]; }); this.flying = false; p.pos = to; this.tiles[to].bump = 1; sfx.step(6); this.puff(b, 8, 0.18); this.tidy(); this.focus(to);
   }
-  async leave(i: number) { const p = this.pawns[i]; p.mood = 'sad'; p.until = 0; await tween(0.9, k => { p.root.p[1] = 0.4 + k * k * 6; p.root.scale(1.28 * (1 - k * 0.7)); }); p.out = true; p.root.show = false; }
+  async leave(i: number) { const p = this.pawns[i]; p.mood = 'sad'; p.until = 0; await tween(0.9, k => { p.root.p[1] = 0.4 + k * k * 6; p.root.scale(this.ps * (1 - k * 0.7)); }); p.out = true; p.root.show = false; }
   async roll(d1: number, d2: number, style = '') {
     let dm = this.diceCache.get(style); if (!dm) { dm = this.r.node(g => M.die(g, style)).mesh; this.diceCache.set(style, dm); } this.dice.forEach(d => (d.mesh = dm)); const star = style === 'd_star';
     const vals = [d1, d2]; sfx.dice(); const base: V3[] = [[0.75, 0.62, 1.75], [1.75, 0.62, 0.75]];

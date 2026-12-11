@@ -155,7 +155,7 @@ export function craneArm(g: Geo) { const q = { c: '#ffb521' }; g.box(0.32, 0, 0,
 export function pawnBody(g: Geo, ch: CharId, k: Look) {
   const tm = k.shine ? 2 : 0;
   g.lathe(0, 0.06, 0, [[0.15, 0], [0.19, 0.03], [0.18, 0.12], [0.13, 0.3], [0.1, 0.37]], 18, { c: k.cloth });
-  for (const s of [-1, 1]) { g.ball(s * 0.07, 0.05, 0.03, 0.07, { c: '#3a2c28' }, 8, 0.75); g.ball(s * 0.19, 0.24, 0.03, 0.06, { c: k.cloth }, 8, 1.5); g.ball(s * 0.2, 0.16, 0.06, 0.045, { c: k.skin }, 8); }
+  for (const s of [-1, 1]) g.ball(s * 0.07, 0.05, 0.03, 0.07, { c: '#3a2c28' }, 8, 0.75); // 腕は別の部品（喜怒哀楽で動かす）
   if (ch === 'haru') { g.box(0, 0.2, 0.15, 0.2, 0.035, 0.05, { c: k.trim }); g.cyl(0.21, 0.1, 0.1, 0.028, 0.24, { c: '#fdfdfd' }, 8); }
   if (ch === 'riri') { g.box(0, 0.22, 0.17, 0.12, 0.09, 0.06, { c: '#333844' }); g.cyl(0, 0.24, 0.19, 0.035, 0.03, { c: '#9fd4ff', m: 2 }, 10); }
   if (ch === 'sora') { g.lathe(0, 0.37, 0, [[0.09, -0.02], [0.15, 0], [0.15, 0.05], [0.09, 0.07]], 16, { c: k.trim }); g.rot([-0.08, 0.36, -0.12], [0.5, 0, 0.3], () => g.box(0, -0.2, 0, 0.09, 0.22, 0.03, { c: k.trim })); g.box(0, 0.12, 0.16, 0.16, 0.03, 0.04, { c: '#6b4426' }); }
@@ -163,6 +163,9 @@ export function pawnBody(g: Geo, ch: CharId, k: Look) {
   if (ch === 'mogu') { g.box(0, 0.08, 0.165, 0.05, 0.26, 0.04, { c: k.trim }); g.box(0.1, 0.2, 0.14, 0.07, 0.07, 0.04, { c: '#ffffff' }); g.cyl(0.11, 0.24, 0.16, 0.012, 0.08, { c: '#e2504a' }, 6); for (const y of [0.13, 0.22, 0.3]) g.ball(0, y, 0.19, 0.016, { c: '#f5a700', m: 2 }, 6); }
   if (ch === 'gen') { g.box(0, 0.1, 0.15, 0.05, 0.24, 0.05, { c: k.trim, m: tm }); g.lathe(0, 0.17, 0, [[0.175, 0], [0.165, 0.04]], 16, { c: '#e8b23d' }); }
 }
+/** 腕：肩を原点にして下へ垂らす。s=1 が右腕 */
+export function pawnArm(g: Geo, s: number, k: Look) { g.ball(s * 0.02, -0.06, 0, 0.06, { c: k.cloth }, 8, 1.5); g.ball(s * 0.03, -0.14, 0.03, 0.045, { c: k.skin }, 8); }
+export const ARM_AT = (s: number): V3 => [s * 0.17, 0.3, 0.0];
 export function pawnHead(g: Geo, ch: CharId, k: Look) {
   const H = { c: k.hair }, tm = k.shine ? 2 : 0;
   g.ball(0, 0, 0, 0.23, { c: k.skin }, 20, 0.95);
