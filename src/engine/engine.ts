@@ -5,14 +5,14 @@ import type { Band, CardId, CharId } from './data.ts';
 export interface Player { name: string; char: CharId; cpu: boolean; cash: number; pos: number; cards: CardId[]; bankrupt: boolean; outOrder: number; rest: boolean; fly: boolean; boost: boolean; guard: boolean }
 export type Reason = 'triple' | 'line' | 'last' | 'time';
 export interface State {
-  rng: number; round: number; turn: number; phase: 'roll' | 'build' | 'toll' | 'takeover' | 'festival' | 'over';
+  rng: number; round: number; turn: number; phase: 'roll' | 'build' | 'toll' | 'takeover' | 'festival' | 'mini' | 'over'; mini?: { step: number } | null;
   players: Player[]; lands: Record<number, { owner: number | null; level: number }>;
   cardUsed: boolean; forced: number | null; festival: number | null; reach: number[][];
   winner: number | null; reason: Reason | null; ranking: number[];
 }
 export type Action =
   | { t: 'roll'; band: Band; acc: number } | { t: 'fly'; to: number } | { t: 'card'; card: CardId; value?: number }
-  | { t: 'build'; level: number; discount?: boolean } | { t: 'toll'; shield: boolean } | { t: 'takeover'; yes: boolean } | { t: 'festival'; tile: number };
+  | { t: 'build'; level: number; discount?: boolean } | { t: 'toll'; shield: boolean } | { t: 'takeover'; yes: boolean } | { t: 'festival'; tile: number } | { t: 'mini'; pick?: number; stop?: boolean };
 export type Ev = { e: string; [k: string]: any };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -23,7 +23,7 @@ export function createGame(o: { players: { name: string; char: CharId; cpu: bool
   const lands: State['lands'] = {}; for (const i of OWNABLE) lands[i] = { owner: null, level: 0 };
   const bonus = o.players.length > 2 ? RULES.seatBonus : [0, RULES.seatBonus[1]];
   return {
-    rng: o.seed | 0, round: 1, turn: 0, phase: 'roll', lands, cardUsed: false, forced: null, festival: null, winner: null, reason: null, ranking: [],
+    rng: o.seed | 0, round: 1, turn: 0, phase: 'roll', mini: null, lands, cardUsed: false, forced: null, festival: null, winner: null, reason: null, ranking: [],
     reach: o.players.map(() => []),
     players: o.players.map((p, i) => ({ ...p, cash: RULES.startCash + bonus[i], pos: 0, cards: [], bankrupt: false, outOrder: 0, rest: false, fly: false, boost: false, guard: false })),
   };
@@ -134,6 +134,16 @@ export function apply(prev: State, a: Action): { state: State; events: Ev[] } {
   } else if (a.t === 'festival') {
     need(s.phase === 'festival', '今は選べません'); need(s.lands[a.tile]?.owner === p, '自分の土地を選んでください');
     s.festival = a.tile; ev.push({ e: 'festival', p, tile: a.tile }); endTurn(s, ev);
+  } else if (a.t === 'mini') {
+    need(s.phase === 'mini' && s.mini, '今は遊べません'); const m = s.mini!;
+    if (a.stop) { const v = m.step > 0 ? RULES.miniPrize[m.step - 1] : 0; ev.push({ e: 'ministop', p, amount: v }); if (v) gain(s, ev, p, v, 'カミナリよけ'); s.mini = null; endTurn(s, ev); }
+    else {
+      need(Number.isInteger(a.pick) && a.pick! >= 0 && a.pick! <= 2, '雲を選んでください');
+      // カミナリの位置は、選んだあとにサーバーの乱数で決まる（先に知る方法はない）
+      const thunder = Math.floor(rand(s) * 3), ok = a.pick !== thunder; if (ok) m.step++;
+      ev.push({ e: 'minipick', p, pick: a.pick, thunder, ok, step: m.step, pot: ok ? RULES.miniPrize[m.step - 1] : 0 });
+      if (!ok) { s.mini = null; endTurn(s, ev); } else if (m.step >= RULES.miniPrize.length) { gain(s, ev, p, RULES.miniPrize[m.step - 1], 'カミナリよけ'); s.mini = null; endTurn(s, ev); }
+    }
   } else need(false, '不明な操作です');
   return { state: s, events: ev };
 }
@@ -160,6 +170,7 @@ function land(s: State, ev: Ev[], p: number, flew = false): void {
     return payToll(s, ev, p);
   }
   if (t.kind === 'start') { drawCard(s, ev, p); return endTurn(s, ev); }
+  if (t.kind === 'game') { s.phase = 'mini'; s.mini = { step: 0 }; ev.push({ e: 'mini', p }); return; }
   if (t.kind === 'sky') { if (!flew) { me.fly = true; ev.push({ e: 'sky', p }); } return endTurn(s, ev); }
   if (t.kind === 'onsen') { me.rest = true; ev.push({ e: 'onsen', p }); gain(s, ev, p, 14, '湯けむり休暇'); drawCard(s, ev, p); return endTurn(s, ev); }
   if (t.kind === 'fest') { if (OWNABLE.some(i => s.lands[i].owner === p)) { s.phase = 'festival'; return; } gain(s, ev, p, 14, '屋台のお手伝い'); return endTurn(s, ev); }

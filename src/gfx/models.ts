@@ -75,7 +75,7 @@ export function plate(g: Geo, i: number) {
   if (t.kind === 'land') { g.box(0, 0.36, 0.115, 0.96, 0.05, 0.13, { c: GROUP[t.color] }); const y = 0.395, w = 0.48, z0 = 0.2, z1 = 0.73, h = v * 0.552; g.quad([-w, y, z1], [w, y, z1], [w, y, z0], [-w, y, z0], { c: '#ffffff', m: 5 }, [cx + e, cy + e, cx + u - e, cy + e, cx + u - e, cy + h, cx + e, cy + h]); return; }
   if (t.kind === 'spot') { g.box(0, 0.36, 0.115, 0.96, 0.05, 0.13, { c: SPOT_C }); const y = 0.395, w = 0.48, z0 = 0.2, z1 = 0.73, h = v * 0.552; g.quad([-w, y, z1], [w, y, z1], [w, y, z0], [-w, y, z0], { c: '#ffffff', m: 5 }, [cx + e, cy + e, cx + u - e, cy + e, cx + u - e, cy + h, cx + e, cy + h]); return; }
   const corner = isCorner(i), w = corner ? 0.7 : 0.48, y = 0.39;
-  if (corner) g.slab(0, 0, 1.52, 1.52, 0.22, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: { start: '#ff8a3d', sky: '#4aa8f0', fest: '#e8527f', onsen: '#3fb59b' }[t.kind as string]! }); else g.slab(0, 0, 1.04, 1.54, 0.1, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: '#6b58d6' });
+  if (corner) g.slab(0, 0, 1.52, 1.52, 0.22, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: { start: '#ff8a3d', sky: '#4aa8f0', fest: '#e8527f', onsen: '#3fb59b' }[t.kind as string]! }); else g.slab(0, 0, 1.04, 1.54, 0.1, [[0.12, 0], [0.34, 0], [0.38, 0.04]], { c: t.kind === 'game' ? '#1d9fd8' : '#6b58d6' });
   g.rot([0, 0, 0], [0, corner ? Math.PI / 4 : 0, 0], () => { const zz = corner ? 0 : 0.2, W = corner ? w * 0.82 : w; g.quad([-W, y, zz + W], [W, y, zz + W], [W, y, zz - W], [-W, y, zz - W], { c: '#ffffff', m: 7 }, [cx, cy, cx + u, cy, cx + u, cy + v, cx, cy + v]); });
 }
 export function props(g: Geo) {
@@ -196,6 +196,11 @@ export function labelAtlas(): HTMLCanvasElement {
       x.fillStyle = '#ffffff'; x.fillRect(0, 114, 256, 142); x.fillStyle = '#1d2b53'; let fs = 60; do { x.font = `800 ${fs}px ${F}`; fs -= 2; } while (x.measureText(t.name).width > 238); x.fillText(t.name, 128, 166); x.fillStyle = '#6a7596'; x.font = `800 38px ${F}`; x.fillText(`${t.price}万`, 128, 222);
     } else if (t.kind === 'spot') {
       x.fillStyle = '#fff7e0'; x.fillRect(0, 114, 256, 142); x.fillStyle = '#7a4a00'; let fs = 56; do { x.font = `800 ${fs}px ${F}`; fs -= 2; } while (x.measureText(t.name).width > 238); x.fillText(t.name, 128, 164); x.fillStyle = '#c27a00'; x.font = `800 34px ${F}`; x.fillText(`★名所 ${t.price}万`, 128, 222);
+    } else if (t.kind === 'game') {
+      // 雲とカミナリの絵
+      x.fillStyle = '#ffffff'; x.strokeStyle = '#0d6fa3'; x.lineWidth = 8; x.beginPath(); x.moveTo(60, 170); x.bezierCurveTo(20, 170, 20, 118, 58, 116); x.bezierCurveTo(62, 74, 116, 66, 132, 96); x.bezierCurveTo(160, 78, 200, 96, 196, 124); x.bezierCurveTo(232, 126, 232, 170, 196, 170); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = '#ffd21f'; x.strokeStyle = '#a86e00'; x.lineWidth = 6; x.lineJoin = 'round'; x.beginPath(); x.moveTo(140, 118); x.lineTo(104, 168); x.lineTo(130, 168); x.lineTo(114, 214); x.lineTo(164, 152); x.lineTo(136, 152); x.lineTo(152, 118); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = '#fff'; x.font = `800 30px ${F}`; x.lineWidth = 8; x.strokeStyle = '#0d6fa3'; x.strokeText('ミニゲーム', 128, 238); x.fillText('ミニゲーム', 128, 238);
     } else if (t.kind === 'event') { x.fillStyle = '#8b79ee'; x.beginPath(); x.arc(128, 150, 92, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = `800 130px ${F}`; x.fillText('？', 128, 158); }
     else {
       x.fillStyle = 'rgba(255,255,255,1)'; x.font = `800 ${t.kind === 'start' ? 74 : 46}px ${F}`; x.lineJoin = 'round';

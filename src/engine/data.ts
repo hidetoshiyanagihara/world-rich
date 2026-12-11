@@ -6,6 +6,7 @@ export type Tile =
   | { kind: 'land'; name: string; color: number; price: number }
   | { kind: 'spot'; name: string; price: number }
   | { kind: 'event'; name: string }
+  | { kind: 'game'; name: string }
   | { kind: 'start' | 'sky' | 'fest' | 'onsen'; name: string };
 
 export const RULES = {
@@ -22,6 +23,7 @@ export const RULES = {
   discount: 0.7,
   boost: 1.5,
   hand: 2,
+  miniPrize: [12, 30, 60], // ミニゲーム「カミナリよけ」：1回、2回、3回成功したときの賞金
   spotToll: 10, // 名所1つの通行料。持っている名所の数で 2倍→4倍→8倍
 };
 export const LEVELS = ['更地', 'レジデンス', 'オフィス', 'スカイタワー', 'ランドマーク'];
@@ -31,7 +33,7 @@ export const CHARS: Record<CharId, CharDef> = {
   haru: { ...base, name: 'ハル', job: '若き建築家', skill: '建設費 −15%', build: 0.85 },
   riri: { ...base, name: 'リリ', job: '旅する記者', skill: 'イベント収入 +30%', income: 1.3 },
   gen: { ...base, name: 'ゲン', job: '市場の大将', skill: '払う通行料 −15%', toll: 0.85 },
-  sora: { ...base, name: 'ソラ', job: '気球乗り', skill: 'STARTの給料 +25%', salary: 1.25 },
+  sora: { ...base, name: 'ソラ', job: '気球乗り', skill: 'STARTの給料 +15%', salary: 1.15 },
   koto: { ...base, name: 'コト', job: '骨董屋の娘', skill: '買収の代金 −12%', take: 0.88 },
   mogu: { ...base, name: 'モグ', job: '町の発明家', skill: 'サイコロの狙い +10%', aim: 0.1 },
 };
@@ -55,13 +57,14 @@ export const EVENTS = [
 ] as const;
 const L = (name: string, color: number, price: number): Tile => ({ kind: 'land', name, color, price });
 const EV: Tile = { kind: 'event', name: 'イベント' };
+const GM: Tile = { kind: 'game', name: 'ミニゲーム' };
 const SP = (name: string): Tile => ({ kind: 'spot', name, price: 8 });
-// 1辺 = 角 + 土地2 + イベント + 名所 + イベント + 土地2
+// 1辺 = 角 + 土地2 + イベント + 名所 + イベント（2辺はミニゲーム）+ 土地2
 export const TILES: Tile[] = [
   { kind: 'start', name: 'START' }, L('ハノイ', 0, 12), L('マニラ', 0, 13), EV, SP('風車の丘'), EV, L('バンコク', 1, 15), L('ムンバイ', 1, 16),
-  { kind: 'sky', name: 'スカイポート' }, L('カイロ', 2, 18), L('イスタンブール', 2, 20), EV, SP('灯台岬'), EV, L('アテネ', 3, 22), L('リスボン', 3, 24),
+  { kind: 'sky', name: 'スカイポート' }, L('カイロ', 2, 18), L('イスタンブール', 2, 20), EV, SP('灯台岬'), GM, L('アテネ', 3, 22), L('リスボン', 3, 24),
   { kind: 'fest', name: 'フェス広場' }, L('リオ', 4, 26), L('バンクーバー', 4, 28), EV, SP('虹の滝'), EV, L('シドニー', 5, 30), L('ドバイ', 5, 32),
-  { kind: 'onsen', name: '雲の温泉' }, L('ロンドン', 6, 35), L('パリ', 6, 38), EV, SP('星見の塔'), EV, L('ニューヨーク', 7, 42), L('東京', 7, 46),
+  { kind: 'onsen', name: '雲の温泉' }, L('ロンドン', 6, 35), L('パリ', 6, 38), EV, SP('星見の塔'), GM, L('ニューヨーク', 7, 42), L('東京', 7, 46),
 ];
 export const N = TILES.length, SIDE = N / 4;
 export const LANDS = TILES.map((t, i) => (t.kind === 'land' ? i : -1)).filter(i => i >= 0);

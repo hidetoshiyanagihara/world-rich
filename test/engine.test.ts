@@ -19,17 +19,39 @@ const walkTo = (s: State, tile: number, steps = 4) => {
 };
 const has = (evs: Ev[], e: string) => evs.some(x => x.e === e);
 
-test('盤は32マス・土地16・8色×2・1辺に土地4つ、イベント2つ、名所1つ', () => {
+test('盤は32マス・土地16・8色×2・1辺に土地4つ、名所1つ、イベントかミニゲームが2つ', () => {
   assert.equal(TILES.length, 32);
   assert.equal(lands(() => true).length, 16);
   for (let c = 0; c < 8; c++) assert.equal(lands(t => t.color === c).length, 2);
   for (let side = 0; side < 4; side++) {
     const k = TILES.slice(side * 8, side * 8 + 8).map(t => t.kind);
     assert.equal(k.filter(x => x === 'land').length, 4);
-    assert.equal(k.filter(x => x === 'event').length, 2);
+    assert.equal(k.filter(x => x === 'event' || x === 'game').length, 2);
     assert.equal(k.filter(x => x === 'spot').length, 1);
-    assert.ok(!['land', 'event', 'spot'].includes(k[0]));
+    assert.ok(!['land', 'event', 'spot', 'game'].includes(k[0]));
   }
+  assert.equal(TILES.filter(t => t.kind === 'game').length, 2);
+});
+const GM = TILES.map((t, i) => (t.kind === 'game' ? i : -1)).filter(i => i >= 0);
+test('ミニゲーム：止まると始まり、カミナリ以外を選ぶたびに賞金が上がる', () => {
+  let r = walkTo(game(), GM[0]); assert.equal(r.state.phase, 'mini'); assert.deepEqual(r.state.mini, { step: 0 });
+  assert.ok(r.events.some(e => e.e === 'mini'));
+  // 当たるまで種を変えて試す（どの雲が外れかはサーバーの乱数で、選んだあとに決まる）
+  let ok = 0, ng = 0;
+  for (let seed = 1; seed < 400; seed++) { const s = structuredClone(r.state); s.rng = seed; const q = apply(s, { t: 'mini', pick: seed % 3 }); const ev = q.events.find(e => e.e === 'minipick') as any; assert.ok(ev); assert.ok([0, 1, 2].includes(ev.thunder)); if (ev.ok) { ok++; assert.equal(q.state.mini!.step, 1); assert.equal(q.state.phase, 'mini'); assert.notEqual(ev.thunder, seed % 3); } else { ng++; assert.equal(ev.thunder, seed % 3); assert.equal(q.state.phase === 'mini', false); assert.equal(q.state.players[0].cash, r.state.players[0].cash); } }
+  assert.ok(Math.abs(ok / (ok + ng) - 2 / 3) < 0.07, String(ok / (ok + ng)));
+});
+test('ミニゲーム：やめると賞金を受け取り、3回成功で自動的に受け取る', () => {
+  let s = walkTo(game(2, ['haru', 'haru']), GM[1]).state; s.mini = { step: 2 }; const c0 = s.players[0].cash;
+  const q = apply(s, { t: 'mini', stop: true }); assert.equal(q.state.players[0].cash, c0 + RULES.miniPrize[1]); assert.equal(q.state.turn, 1);
+  let found = false;
+  for (let seed = 1; seed < 50 && !found; seed++) { const t = structuredClone(s); t.rng = seed; const q2 = apply(t, { t: 'mini', pick: 0 }); if ((q2.events.find(e => e.e === 'minipick') as any).ok) { found = true; assert.equal(q2.state.players[0].cash, c0 + RULES.miniPrize[2]); assert.equal(q2.state.turn, 1); assert.equal(q2.state.mini, null); } }
+  assert.ok(found);
+  assert.deepEqual(RULES.miniPrize, [12, 30, 60]);
+});
+test('ミニゲーム：1回も成功していないときにやめると何ももらえない', () => {
+  const s = walkTo(game(), GM[0]).state; const c0 = s.players[0].cash; const q = apply(s, { t: 'mini', stop: true }); assert.equal(q.state.players[0].cash, c0); assert.equal(q.state.turn, 1);
+  assert.throws(() => apply(q.state, { t: 'mini', pick: 0 }));
 });
 const SP = TILES.map((t, i) => (t.kind === 'spot' ? i : -1)).filter(i => i >= 0);
 test('名所はどの土地よりも安い', () => {

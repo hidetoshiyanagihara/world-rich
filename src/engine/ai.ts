@@ -12,7 +12,7 @@ const completes = (s: State, tile: number) => GROUPS[(TILES[tile] as any).color]
 
 function score(s: State, tile: number): number {
   const p = s.turn, me = s.players[p], t = TILES[tile];
-  if (t.kind === 'event') return 8; if (t.kind === 'start') return 14; if (t.kind === 'sky') return 16; if (t.kind === 'onsen') return -4;
+  if (t.kind === 'event') return 8; if (t.kind === 'game') return 12; if (t.kind === 'start') return 14; if (t.kind === 'sky') return 16; if (t.kind === 'onsen') return -4;
   if (t.kind === 'fest') return OWNABLE.some(i => s.lands[i].owner === p) ? 18 : 6;
   const l = s.lands[tile];
   if (t.kind === 'spot') { if (l.owner === p) return 4; if (l.owner === null) return me.cash < t.price ? 0 : 30 + 22 * spotCount(s, p); return -tollOf(s, tile, p) - (tollOf(s, tile, p) > me.cash ? 60 : 0); }
@@ -39,6 +39,7 @@ export function cpuAction(s: State): Action {
     }
     return { t: 'roll', band: best, acc };
   }
+  if (s.phase === 'mini') { const st = s.mini?.step ?? 0, go = st === 0 || (st === 1 ? noise(s, 7) < 0.75 : noise(s, 8) < 0.45); return go ? { t: 'mini', pick: Math.floor(noise(s, 9) * 3) } : { t: 'mini', stop: true }; }
   if (s.phase === 'toll') return { t: 'toll', shield: tollOf(s, me.pos, p) >= 12 || tollOf(s, me.pos, p) > me.cash };
   if (s.phase === 'festival') { const mine = OWNABLE.filter(i => s.lands[i].owner === p).sort((a, b) => tollOf(s, b, null) - tollOf(s, a, null)); return { t: 'festival', tile: mine[0] }; }
   if (s.phase === 'takeover') {

@@ -32,6 +32,7 @@ export class World {
       const n = new Node3(); n.p = M.tilePos(i); n.r = [0, M.tileRot(i), 0]; root.attach(n); const top = r.node(g => M.plate(g, i)); top.tex = this.atlas; n.attach(top); const own = t.kind === 'land' || t.kind === 'spot'; const base = new Node3(plinth); base.tint = hex('#f4efe2'); if (own) n.attach(base); const lot = new Node3(); lot.p = [0, 0.39, -0.36]; n.attach(lot); if (t.kind === 'spot') { const sm = r.node(g => M.spotModel(g, SPOTS.indexOf(i))); sm.p = [0, 0.39, -0.3]; n.attach(sm); } let ring: Node3 | null = null; if (own) { ring = new Node3(ringM); ring.show = false; ring.shadow = false; n.attach(ring); }
       this.tiles.push({ root: n, base, lot, ring, owner: null, level: -1, glow: null, bump: 0 });
       if (t.kind === 'event') { const c = r.node(M.crystal); c.p = [0, 0.9, -0.4]; n.attach(c); this.crystals.push(c); }
+      if (t.kind === 'game') { const c = r.node(M.cloud); c.p = [0, 1.0, -0.4]; c.scale(0.24); c.shadow = false; n.attach(c); this.crystals.push(c); }
     });
     this.glowMesh = r.node(g => g.slab(0, 0, 1.12, 1.62, 0.12, [[0, 0], [0.002, 0]], { c: '#ffffff', m: 3 })).mesh;
     for (let i = 0; i < 2; i++) { const d = r.node(M.die); d.scale(0.7); d.show = false; this.dice.push(d); root.attach(d); }
