@@ -5,8 +5,8 @@ import type { Band, CardId, CharId } from './engine/data.ts';
 import { createGame, apply, tollOf, valueOf, takeoverCost, assets, reachOf, buildOptions, stepCost, hitChance, monopoly, baseToll, hasGroup } from './engine/engine.ts';
 import type { Action, Ev, State } from './engine/engine.ts';
 import { cpuAction } from './engine/ai.ts';
-import { clock, wait } from './clock.ts';
-import { sfx, unlock, music, sound, toggle } from './audio.ts';
+import { clock, wait, tween, ease } from './clock.ts';
+import { sfx, unlock, music, sound, toggle, buzz } from './audio.ts';
 import { portrait, LV_ICON, CARD_ICON } from './portrait.ts';
 import { my, NET, load, store, cpuReward, refresh, token } from './store.ts';
 import { setHooks, gachaPage, collection, ranking, coin, stampText } from './extra.ts';
@@ -32,10 +32,21 @@ const name = (i: number) => S.players[i].name, isMe = (i: number) => i === me, c
 // ---- 画面の部品 ----
 function toast(html: string, sec = 1.2, cls = '') { const d = document.createElement('div'); d.className = 't ' + cls; d.innerHTML = html; $('toast').append(d); while ($('toast').children.length > 3) $('toast').firstChild!.remove(); wait(sec).then(() => d.remove()); return wait(Math.min(sec, 0.9)); }
 function float(i: number, n: number) { if (!n) return; const p = W.pawns[i]?.root.p; if (!p) return; const s = W.r.project([p[0], p[1] + 1.3, p[2]]), d = document.createElement('div'); d.className = 'fl ' + (n > 0 ? 'up' : 'dn'); d.textContent = (n > 0 ? '+' : '−') + Math.abs(n) + '万'; d.style.left = Math.max(46, Math.min(innerWidth - 46, s[0])) + 'px'; d.style.top = s[1] + 'px'; $('floats').append(d); setTimeout(() => d.remove(), 1300); }
-function money(i: number, n: number) { cash[i] += n; float(i, n); hud(); }
+let shown: number[] = [];
+const cardOf = (i: number) => $('ps').querySelector<HTMLElement>(`[data-p="${i}"]`);
+/** お金の表示を数字が回るように変え、カードを弾ませる */
+function money(i: number, n: number) { cash[i] += n; float(i, n); const a = shown[i] ?? cash[i] - n, b = cash[i]; hud(); tween(0.7, k => { shown[i] = Math.round(a + (b - a) * ease.out(k)); const m = cardOf(i)?.querySelector('.m'); if (m && !S.players[i].bankrupt) m.textContent = shown[i] + '万'; }); const c = cardOf(i); if (c) { c.classList.remove('bump', 'hurt'); void c.offsetWidth; c.classList.add(n > 0 ? 'bump' : 'hurt'); } }
+const screenOf = (i: number): [number, number] => { const p = W.pawns[i]?.root.p; if (!p) return [innerWidth / 2, innerHeight / 2]; const s = W.r.project([p[0], p[1] + 0.8, p[2]]); return [s[0], s[1]]; };
+const centerOf = (el: Element | null): [number, number] | null => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+/** 画面上でコインを飛ばす（着いたらカードが弾む） */
+function coinFly(from: [number, number], to: number, n = 6) { const t = centerOf(cardOf(to)); if (!t) return; for (let k = 0; k < n; k++) { const c = document.createElement('i'); c.className = 'cf'; c.style.left = from[0] + 'px'; c.style.top = from[1] + 'px'; $('floats').append(c); const dx = t[0] - from[0], dy = t[1] - from[1], sx = (Math.random() - 0.5) * 70, sy = -40 - Math.random() * 50; c.animate([{ transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 }, { transform: `translate(calc(-50% + ${sx}px),calc(-50% + ${sy}px)) scale(1.1)`, opacity: 1, offset: 0.3 }, { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.7)`, opacity: 1 }], { duration: 650 / clock.speed, delay: k * 55 / clock.speed, easing: 'cubic-bezier(.45,0,.7,1)', fill: 'forwards' }).onfinish = () => c.remove(); } }
+/** 金額のハンコ（大きいほど揺れる） */
+function stamp(text: string, kind: 'pay' | 'get' | 'take', big = false) { const d = document.createElement('div'); d.className = 'stamp ' + kind + (big ? ' big' : ''); d.textContent = text; $('floats').append(d); sfx.slam(big); buzz(big ? [40, 40, 80] : 35); d.animate([{ transform: 'translate(-50%,-50%) rotate(-8deg) scale(2.6)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-8deg) scale(.92)', opacity: 1, offset: 0.16 }, { transform: 'translate(-50%,-50%) rotate(-8deg) scale(1)', opacity: 1, offset: 0.24 }, { transform: 'translate(-50%,-50%) rotate(-8deg) scale(1)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-60%) rotate(-8deg) scale(1)', opacity: 0 }], { duration: 1300 / clock.speed, easing: 'ease-out' }).onfinish = () => d.remove(); }
+/** 止まる先が勝負どころか（高い通行料・リーチ阻止・独占の完成） */
+function tension(i: number, end: number) { const pre = tape.at(-1)?.before ?? S, l = pre.lands[end]; if (!l || l.owner === i) return 0; if (l.owner !== null && tollOf(pre, end, i) >= Math.max(25, pre.players[i].cash * 0.25)) return 2; if (pre.players.some((_, q) => q !== i && pre.reach[q]?.includes(end))) return 2; if (pre.round >= RULES.winFromRound && monopoly(pre, i, end)) return 2; return 0; }
 function hud() {
   if (!S) return; $('round').innerHTML = `${S.round}<small>/ ${RULES.maxRounds} ラウンド</small>`; const n = S.players.length;
-  $('ps').className = 'n' + n; $('ps').innerHTML = S.players.map((p, i) => `<button class="p ${i === S.turn && S.phase !== 'over' ? 'on' : ''} ${p.bankrupt ? 'out' : ''}" style="--c:${OWNER[i]}" data-p="${i}"><span class="f">${face(i, p.bankrupt ? 'sad' : 'normal')}</span><div class="n">${esc(p.name)}</div><div class="m">${p.bankrupt ? '破産' : cash[i] + '万'}</div><div class="a">資産${p.bankrupt ? 0 : assets(S, i) - p.cash + cash[i]}</div>${shownReach[i]?.length ? '<span class="r">リーチ</span>' : ''}</button>`).join('');
+  $('ps').className = 'n' + n; $('ps').innerHTML = S.players.map((p, i) => `<button class="p ${i === S.turn && S.phase !== 'over' ? 'on' : ''} ${p.bankrupt ? 'out' : ''}" style="--c:${OWNER[i]}" data-p="${i}"><span class="f">${face(i, p.bankrupt ? 'sad' : 'normal')}</span><div class="n">${esc(p.name)}</div><div class="m">${p.bankrupt ? '破産' : (shown[i] ?? cash[i]) + '万'}</div><div class="a">資産${p.bankrupt ? 0 : assets(S, i) - p.cash + cash[i]}</div>${shownReach[i]?.length ? '<span class="r">リーチ</span>' : ''}</button>`).join('');
   $('ps').querySelectorAll<HTMLElement>('.p').forEach(b => (b.onclick = () => playerSheet(+b.dataset.p!)));
   $('reach').innerHTML = shownReach.map((r, i) => (r.length ? `<div style="background:${OWNER[i]}">${esc(isMe(i) ? 'あなた' : name(i))}がリーチ：${r.slice(0, 2).map(city).join('・')}${r.length > 2 ? ` ほか${r.length - 2}` : ''}</div>` : '')).join('');
 }
@@ -100,20 +111,20 @@ async function play(e: Ev) {
     case 'turn': hud(); W.overview(); if (isMe(i) && !auto) { sfx.turn(); turnFx(W, my.equip.board); await toast('あなたの番', 0.9, 'big'); } break;
     case 'round': hud(); if (e.round === RULES.winFromRound) await toast('ここから独占勝利が有効！', 1.5); else if (e.round === RULES.maxRounds - 2) await toast('残り3ラウンド！', 1.5, 'big'); else if (e.round === RULES.maxRounds) await toast('最終ラウンド！', 1.5, 'big'); break;
     case 'dice': diceFx(W, looks[i]?.dice); await W.roll(e.d1, e.d2, looks[i]?.dice); toast(`${e.total}${e.hit ? '<small style="font-size:15px"> 狙いどおり！</small>' : ''}`, 1.1, 'big'); await wait(0.3); break;
-    case 'move': W.hideDice(); await W.walk(i, e.path, () => stepFx(W, i, cosOf(i))); break;
+    case 'move': W.hideDice(); await W.walk(i, e.path, () => stepFx(W, i, cosOf(i)), tension(i, e.path[e.path.length - 1])); break;
     case 'fly': await W.fly(i, e.to); break;
-    case 'salary': money(i, e.amount); sfx.gain(); W.mood(i, 'happy', 1.2); await toast(`給料 +${e.amount}万`, 0.9); break;
-    case 'gain': money(i, e.amount); sfx.gain(); W.mood(i, 'happy'); await toast(`${esc(e.why)} +${e.amount}万`, 1.1); break;
+    case 'salary': coinFly(screenOf(i), i, 5); money(i, e.amount); sfx.gain(); W.mood(i, 'happy', 1.2); await toast(`給料 +${e.amount}万`, 0.9); break;
+    case 'gain': coinFly(screenOf(i), i, 5); money(i, e.amount); sfx.gain(); W.mood(i, 'happy'); await toast(`${esc(e.why)} +${e.amount}万`, 1.1); break;
     case 'lose': if (e.amount) { money(i, -e.amount); sfx.lose(); W.mood(i, 'sad'); toast(`${who(i)} −${e.amount}万`, 1); await wait(0.5); } break;
     case 'draw': sfx.card(); W.sparkle(i); await toast(isMe(i) ? `<div class="c">${CARD_ICON[e.card]}<span>「${CARDS[e.card as CardId].name}」を手に入れた<br><small>${CARDS[e.card as CardId].desc}</small></span></div>` : `${who(i)}がカードを手に入れた`, isMe(i) ? 2 : 1); break;
     case 'card': sfx.card(); W.sparkle(i, '#8fd0ff'); await toast(`<div class="c">${CARD_ICON[e.card]}<span>${who(i)}が「${CARDS[e.card as CardId].name}」を使った</span></div>`, 1.3); break;
     case 'event': sfx.card(); await toast(`<b>${e.name}</b>${e.desc}`, 1.9, 'ev'); await wait(0.6); break;
     case 'build': money(i, -e.cost); await W.build(e.tile, i, e.from, e.level); W.mood(i, 'happy'); if (e.level === 4) await landFx(W, looks[i]?.land, e.tile, true); break;
     case 'group': sfx.done(); await toast(`${who(i)}が同じ色をそろえた！ 通行料2倍`, 1.4); break;
-    case 'toll': W.mood(i, 'sad'); W.mood(e.to, 'happy'); toast(`通行料 ${e.amount}万${e.amount < e.due ? `（請求 ${e.due}万）` : ''}`, 1.2, 'big'); money(i, -e.amount); money(e.to, e.amount); if (e.due >= 60) W.rumble(0.3); if (W.tiles[e.tile].level === 4) landFx(W, looks[e.to]?.land, e.tile, false); await W.coins(i, e.to); break;
+    case 'toll': W.mood(i, 'sad'); W.mood(e.to, 'happy'); { const big = e.due >= 60 || e.amount >= cash[i] * 0.5; stamp(`通行料 ${e.amount}万`, 'pay', big); if (e.amount < e.due) toast(`請求 ${e.due}万`, 1.2); W.rumble(Math.min(0.6, 0.12 + e.amount / 140)); const from = centerOf(cardOf(i)) ?? screenOf(i); money(i, -e.amount); wait(0.25).then(() => coinFly(from, e.to, Math.min(12, 4 + Math.round(e.amount / 15)))); wait(0.8).then(() => money(e.to, e.amount)); } if (W.tiles[e.tile].level === 4) landFx(W, looks[e.to]?.land, e.tile, false); await W.coins(i, e.to); break;
     case 'shield': W.sparkle(i, '#4db8f0'); await toast('バリアで通行料なし！', 1.1); break;
     case 'sell': money(i, e.amount); await W.collapse(e.tile); await toast(`${who(i)}が${city(e.tile)}を売却 +${e.amount}万`, 1); break;
-    case 'takeover': sfx.cut(); await cutin('take', i, '買収！', `${who(i)}が${who(e.from)}の<br>${city(e.tile)}を<br>${e.cost}万で奪った`, 'fierce'); money(i, -e.cost); money(e.from, e.cost); W.mood(i, 'happy', 3); W.mood(e.from, 'sad', 3); await W.capture(e.tile, i); if (W.tiles[e.tile].level === 4) await landFx(W, looks[i]?.land, e.tile, true); break;
+    case 'takeover': sfx.cut(); await cutin('take', i, '買収！', `${who(i)}が${who(e.from)}の<br>${city(e.tile)}を<br>${e.cost}万で奪った`, 'fierce'); stamp(`${e.cost}万で買収`, 'take', true); { const from = centerOf(cardOf(i)) ?? screenOf(i); money(i, -e.cost); coinFly(from, e.from, 10); wait(0.7).then(() => money(e.from, e.cost)); } W.mood(i, 'happy', 3); W.mood(e.from, 'sad', 3); await W.capture(e.tile, i); if (W.tiles[e.tile].level === 4) await landFx(W, looks[i]?.land, e.tile, true); break;
     case 'bankrupt': sfx.bust(); await cutin('bust', i, '破産…', `${who(i)}は<br>ゲームオーバー`, 'sad', 2.1); await Promise.all(LANDS.filter(t => W.tiles[t].owner === i).map(t => W.collapse(t))); await W.leave(i); if (isMe(i) && S.phase !== 'over' && !online) { auto = true; speed(); } break;
     case 'reach': sfx.alarm(); shownReach[i] = e.tiles; hud(); marks(); W.overview(); await cutin('reach', i, 'リーチ！', `${who(i)}は${e.tiles.slice(0, 2).map(city).join('か')}を<br>取れば${S.round < 3 ? '3ラウンド目に' : ''}勝ち`, isMe(i) ? 'happy' : 'fierce', 2); break;
     case 'festival': W.mark([e.tile], '#ff8ad0', 'fest'); W.confetti(local(e.tile, 0, 0, 0.6), 40); sfx.done(); W.focus(e.tile); await toast(`${city(e.tile)}でフェス！ 通行料2倍`, 1.5); break;
@@ -125,7 +136,7 @@ async function play(e: Ev) {
   }
 }
 function marks() { const t = new Set<number>(); let c = '#ffffff'; S.players.forEach((_, i) => shownReach[i]?.forEach(x => { t.add(x); c = OWNER[i]; })); W.mark([...t], t.size ? c : '', 'reach'); const tense = t.size > 0; if (sound.tense !== tense) sound.tense = tense; }
-function sync() { cash = S.players.map(p => p.cash); shownReach = S.reach.map(r => [...r]); for (const i of LANDS) { const l = S.lands[i], tv = W.tiles[i]; if (tv.owner !== l.owner || (l.owner !== null && tv.level !== l.level)) W.setTile(i, l.owner, l.level); } S.players.forEach((p, i) => { if (!p.bankrupt && W.pawns[i].pos !== p.pos) W.syncPawn(i, p.pos); if (p.bankrupt && !W.pawns[i].out) { W.pawns[i].out = true; W.pawns[i].root.show = false; } }); if (S.festival === null || S.phase === 'over') W.mark([], '', 'fest'); else W.mark([S.festival], '#ff8ad0', 'fest'); marks(); hud(); }
+function sync() { cash = S.players.map(p => p.cash); shown = [...cash]; shownReach = S.reach.map(r => [...r]); for (const i of LANDS) { const l = S.lands[i], tv = W.tiles[i]; if (tv.owner !== l.owner || (l.owner !== null && tv.level !== l.level)) W.setTile(i, l.owner, l.level); } S.players.forEach((p, i) => { if (!p.bankrupt && W.pawns[i].pos !== p.pos) W.syncPawn(i, p.pos); if (p.bankrupt && !W.pawns[i].out) { W.pawns[i].out = true; W.pawns[i].root.show = false; } }); if (S.festival === null || S.phase === 'over') W.mark([], '', 'fest'); else W.mark([S.festival], '#ff8ad0', 'fest'); marks(); hud(); }
 const speed = () => { clock.speed = (opt.speed === 2 ? 1.8 : 1) * (auto ? 2.2 : 1); $('bSpeed').textContent = '×' + opt.speed; };
 
 async function loop() {

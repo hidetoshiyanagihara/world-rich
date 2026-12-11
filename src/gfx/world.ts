@@ -4,7 +4,7 @@ import * as M from './models.ts';
 import { TILES } from '../engine/data.ts';
 import type { CharId } from '../engine/data.ts';
 import { clock, step, tween, wait, ease, clearTweens } from '../clock.ts';
-import { sfx } from '../audio.ts';
+import { sfx, buzz } from '../audio.ts';
 import { lookOf, LAND, THEME, TONE, blend } from '../look.ts';
 import type { Equip, Theme } from '../look.ts';
 
@@ -83,12 +83,16 @@ export class World {
   private tidy() { for (const q of this.pawns) if (!q.out) { const a = [...q.root.p] as V3, b = this.spot(q, q.pos); if (Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.01) tween(0.25, k => { q.root.p = [lerp(a[0], b[0], k), b[1], lerp(a[2], b[2], k)]; }); } }
   syncPawn(i: number, pos: number) { this.pawns[i].pos = pos; this.pawns.forEach(p => !p.out && this.place(p)); }
   mood(i: number, m: M.Mood, sec = 2) { const p = this.pawns[i]; if (p) { p.mood = m; p.until = clock.now + sec; } }
-  async walk(i: number, path: number[], onStep?: (t: number) => void) {
+  /** tense：最後の何マスをじらすか（高い通行料・勝負どころの手前） */
+  async walk(i: number, path: number[], onStep?: (t: number) => void, tense = 0) {
     const p = this.pawns[i]; let n = 0;
-    for (const t of path) {
-      const a = [...p.root.p] as V3, b = M.local(t, 0, t % 6 === 0 ? 0 : 0.42, 0.4); this.focus(t);
-      await tween(0.235, k => { const h = Math.sin(k * Math.PI); p.root.p = [lerp(a[0], b[0], k), b[1] + h * 0.55, lerp(a[2], b[2], k)]; p.root.s = [1.28 - h * 0.06, 1.28 + h * 0.12, 1.28 - h * 0.06]; });
-      p.root.scale(1.28); p.pos = t; this.tiles[t].bump = 1; sfx.step(n++); this.puff(b, 3, 0.1); onStep?.(t);
+    for (const [k, t] of path.entries()) {
+      const slow = k >= path.length - tense, last = k === path.length - 1, a = [...p.root.p] as V3, b = M.local(t, 0, t % 6 === 0 ? 0 : 0.42, 0.4);
+      if (slow) { this.focus(t, last ? 9.5 : 11); sfx.beat(); buzz(30); await wait(last ? 0.45 : 0.2); } else this.focus(t);
+      const d = slow ? (last ? 0.55 : 0.4) : 0.235, hop = slow ? 0.95 : 0.55;
+      await tween(d, k2 => { const h = Math.sin(k2 * Math.PI); p.root.p = [lerp(a[0], b[0], k2), b[1] + h * hop, lerp(a[2], b[2], k2)]; p.root.s = [1.28 - h * 0.06, 1.28 + h * 0.12, 1.28 - h * 0.06]; });
+      p.root.scale(1.28); p.pos = t; this.tiles[t].bump = slow ? 1.6 : 1; sfx.step(n++); this.puff(b, slow ? 8 : 3, slow ? 0.16 : 0.1); onStep?.(t);
+      if (slow && last) { this.rumble(0.18); buzz(60); await tween(0.18, k2 => { const s2 = 1 + Math.sin(k2 * Math.PI) * 0.18; p.root.s = [1.28 * s2, 1.28 / s2, 1.28 * s2]; }); p.root.scale(1.28); }
     } this.tidy();
   }
   flying = false;
@@ -100,9 +104,12 @@ export class World {
   async roll(d1: number, d2: number, style = '') {
     let dm = this.diceCache.get(style); if (!dm) { dm = this.r.node(g => M.die(g, style)).mesh; this.diceCache.set(style, dm); } this.dice.forEach(d => (d.mesh = dm)); const star = style === 'd_star';
     const vals = [d1, d2]; sfx.dice(); const base: V3[] = [[0.75, 0.62, 1.75], [1.75, 0.62, 0.75]];
-    this.dice.forEach(d => { d.show = true; d.scale(0.7); }); let hit = 0;
-    await tween(1.05, k => this.dice.forEach((d, i) => { const f = M.dieUp[vals[i]], e = ease.out(k), s = 1 - e, b = base[i], bounce = Math.abs(Math.cos(Math.min(1, k * 1.15) * Math.PI * 2.5)) * (1 - Math.min(1, k * 1.15)) * 3.4; d.p = [b[0] + s * 4.2, b[1] + bounce, b[2] + s * 4.2]; d.r = [f[0] + s * 13, Math.PI / 4 + s * 7 + i * 0.3, f[2] + s * 9]; if (star && Math.random() < 0.5) this.r.parts.push({ p: [...d.p] as V3, v: [0, 0.6, 0], size: 0.09, c: [1, 0.92, 0.5], life: 0.7, t: 0, g: 0, soft: false, a: 1, spin: 9, shape: 2 }); const c = Math.floor(k * 5); if (c > hit && c < 5) { hit = c; sfx.knock(); } }));
-    this.puff([1.2, 0.4, 1.2], 6, 0.14); await wait(0.4);
+    this.dice.forEach(d => { d.show = true; d.scale(0.7); }); let hit = 0; const total = d1 + d2, dur = total <= 4 ? 1.05 : total >= 11 ? 0.85 : 1.05;
+    await tween(dur, k => this.dice.forEach((d, i) => { const f = M.dieUp[vals[i]], e = ease.out(k), s = 1 - e, b = base[i], bounce = Math.abs(Math.cos(Math.min(1, k * 1.15) * Math.PI * 2.5)) * (1 - Math.min(1, k * 1.15)) * 3.4; d.p = [b[0] + s * 4.2, b[1] + bounce, b[2] + s * 4.2]; d.r = [f[0] + s * 13, Math.PI / 4 + s * 7 + i * 0.3, f[2] + s * 9]; if (star && Math.random() < 0.5) this.r.parts.push({ p: [...d.p] as V3, v: [0, 0.6, 0], size: 0.09, c: [1, 0.92, 0.5], life: 0.7, t: 0, g: 0, soft: false, a: 1, spin: 9, shape: 2 }); const c = Math.floor(k * 5); if (c > hit && c < 5) { hit = c; sfx.knock(); } }));
+    if (total <= 4) { // 小さい目：どちらに転ぶか迷うように揺れる
+      const r0 = this.dice.map(d => [...d.r] as V3); await tween(0.55, k => this.dice.forEach((d, i) => { const w = Math.sin(k * Math.PI * 3) * (1 - k) * 0.5; d.r = [r0[i][0] + w * (i ? -1 : 1), r0[i][1], r0[i][2] + w * 0.6]; d.p[1] = 0.62 + Math.abs(w) * 0.15; })); this.dice.forEach((d, i) => (d.r = r0[i])); sfx.knock();
+    }
+    buzz(25); this.puff([1.2, 0.4, 1.2], 6, 0.14); await wait(total >= 11 ? 0.12 : 0.4);
   }
   hideDice() { this.dice.forEach(d => { if (d.show) tween(0.25, k => { d.scale(0.7 * (1 - k)); if (k >= 1) d.show = false; }); }); }
 

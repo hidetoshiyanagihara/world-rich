@@ -12,6 +12,8 @@ function session() {
 export function unlock() { session(); if (!ac) { const A = window.AudioContext || (window as any).webkitAudioContext; if (!A) return; ac = new A(); master = ac.createGain(); master.gain.value = sound.on ? 0.8 : 0; const cp = comp = ac.createDynamicsCompressor(); master.connect(cp).connect(ac.destination); mus = ac.createGain(); mus.gain.value = 0.34; mus.connect(master); nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (ac.state !== 'running') ac.resume().catch(() => {}); }
 /** 動画に入れるための音の出口 */
 export function audioStream() { if (!ac || !comp || !ac.createMediaStreamDestination) return null; if (!tap) { tap = ac.createMediaStreamDestination(); comp.connect(tap); } return tap.stream; }
+/** 対応する端末だけ振動させる（iPhoneのSafariは非対応） */
+export function buzz(p: number | number[]) { try { if (sound.on) (navigator as any).vibrate?.(p); } catch { /* 非対応 */ } }
 export function toggle(on = !sound.on) { sound.on = on; if (keep) { if (on) keep.play().catch(() => {}); else keep.pause(); } if (ac) master.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.02); return on; }
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 function tone(n: number, at: number, dur: number, vol: number, type: OscillatorType = 'triangle', out: AudioNode = master, bend = 0) { if (!ac || ac.state !== 'running') return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(hz(n), at); if (bend) o.frequency.exponentialRampToValueAtTime(hz(n + bend), at + dur); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.02); }
@@ -31,6 +33,8 @@ export const sfx = {
   ice: () => { noise(now(), 1.8, 0.4, 900, 0.6, 3800); [96, 91, 100, 95, 103, 98, 107].forEach((n, i) => tone(n, now() + i * 0.07, 0.6, 0.08, 'sine')); tone(38, now(), 0.7, 0.35, 'triangle', master, -6); },
   petal: () => { [67, 69, 74, 76, 81, 86, 88, 93].forEach((n, i) => tone(n, now() + i * 0.075, 0.55, 0.15, 'triangle')); noise(now(), 1.2, 0.22, 1200, 0.8, 3000); },
   pop: () => { noise(now(), 0.5, 0.5, 700, 0.6, 120); tone(48, now(), 0.3, 0.3, 'triangle', master, -14); for (let i = 0; i < 5; i++) noise(now() + 0.15 + i * 0.06, 0.05, 0.14, 5200, 2); },
+  beat: () => { tone(33, now(), 0.16, 0.6, 'sine', master, -5); tone(33, now() + 0.17, 0.14, 0.45, 'sine', master, -5); },
+  slam: (big = false) => { tone(big ? 28 : 36, now(), 0.4, 0.7, 'sine', master, -10); noise(now(), 0.25, big ? 0.7 : 0.45, 500, 0.7, 120); tone(big ? 52 : 60, now(), 0.18, 0.2, 'square'); },
   win: () => { [0, 0.16, 0.32, 0.5, 0.8].forEach((t, i) => [60, 64, 67, 72].forEach(n => tone(n + [0, 0, 5, 7, 12][i], now() + t, i === 4 ? 1.3 : 0.24, 0.12, 'square'))); for (let i = 0; i < 10; i++) tone(84 + SC[i % 6], now() + 0.9 + i * 0.07, 0.3, 0.08); }, turn: () => seq([72, 79], 0.09, 0.25, 0.18),
 };
 // BGM：4小節×4のくり返し。リーチ中は速くなり太鼓が増える
