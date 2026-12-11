@@ -72,7 +72,7 @@ export class World {
     const ae = (this.r.W - this.panelW) / this.r.H, dist = Math.max(hi, side ? half / (tf * ae) / 0.96 : 0), uu = center(dist), s = Math.SQRT1_2, sx = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist, up = -uu;
     this.want = { target: [-up * s + sx * s, 0, -up * s - sx * s], dist, pitch: P, yaw }; this.orbit = false; this.ease = 3.2;
   }
-  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = dist * (L ? 0.82 * Math.tan(0.4) / Math.tan(this.r.fov / 2) : asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 1 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
+  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = L ? Math.max(7.6, dist * 0.6) : dist * (asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 0.84 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
   title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18 * Math.tan(0.4) / Math.tan(this.r.fov / 2), pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
   screen(i: number, y = 0.4, z = 0): [number, number, number] { return this.r.project(M.local(i, 0, z, y)); }
   pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < N; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }

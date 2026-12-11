@@ -134,8 +134,8 @@ body.L .gw p{margin-top:4px}
 body.L .hand{margin-bottom:6px}
 body.L .cd{min-height:38px}
 /* 横画面のサイコロ：盤の真ん中に浮かべる */
-body.L #panel.mid{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(430px,52vw);border-radius:22px;background:rgba(255,255,255,.9);box-shadow:0 6px 0 rgba(29,43,83,.2);padding:9px 11px;animation:pop .22s ease-out}
-@keyframes pop{from{transform:translate(-50%,-50%) scale(.85);opacity:0}}
+body.L #panel.mid{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(430px,52vw);border-radius:22px;background:rgba(255,255,255,.9);box-shadow:0 6px 0 rgba(29,43,83,.2);padding:9px 11px;animation:pmid .22s ease-out}
+@keyframes pmid{from{transform:translate(-50%,-50%) scale(.85);opacity:0}}
 body.L #panel.mid{width:min(310px,40vw);padding:7px 8px;background:rgba(255,255,255,.86)}
 body.L #panel.mid .seg{gap:4px;margin-bottom:5px}
 body.L #panel.mid .seg button{min-height:32px;border-radius:10px}
@@ -162,3 +162,8 @@ body.L #result>h2,body.L #result>p{grid-column:1/-1}
 body.L #result>h2{font-size:28px}
 body.L #result>.rk{grid-column:1;grid-row:span 3}
 body.L #result>*:not(h2):not(p):not(.rk){grid-column:2;width:100%}
+/* 出目：白い丸に大きな数字 */
+.t.dn{background:#fff;color:var(--ink);width:92px;height:92px;border-radius:50%;display:grid;place-items:center;padding:0;font:900 54px/1 var(--d);border:5px solid var(--ink);box-shadow:0 6px 0 rgba(0,0,0,.25),inset 0 -8px 0 #e3e8f2}
+/* 横画面：番ではない人のカードは少し暗く */
+body.L .p:not(.on):not(.out){filter:brightness(.78) saturate(.85)}
+body.L .p.on{box-shadow:0 0 0 3px #fff,0 4px 0 color-mix(in srgb,var(--c) 72%,#000)}

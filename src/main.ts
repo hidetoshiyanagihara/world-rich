@@ -114,7 +114,7 @@ async function play(e: Ev) {
   switch (e.e) {
     case 'turn': hud(); W.overview(); if (isMe(i) && !auto) { sfx.turn(); turnFx(W, my.equip.board); await toast('あなたの番', 0.9, 'big'); } break;
     case 'round': hud(); if (e.round === RULES.winFromRound) await toast('ここから独占勝利が有効！', 1.5); else if (e.round === RULES.maxRounds - 2) await toast('残り3ラウンド！', 1.5, 'big'); else if (e.round === RULES.maxRounds) await toast('最終ラウンド！', 1.5, 'big'); break;
-    case 'dice': diceFx(W, looks[i]?.dice); await W.roll(e.d1, e.d2, looks[i]?.dice); toast(`${e.total}${e.hit ? '<small style="font-size:15px"> 狙いどおり！</small>' : ''}`, 1.1, 'big'); await wait(0.3); break;
+    case 'dice': diceFx(W, looks[i]?.dice); await W.roll(e.d1, e.d2, looks[i]?.dice); toast(`${e.total}`, 1.1, 'dn'); if (e.hit) toast('狙いどおり！', 1.1, 'big'); await wait(0.3); break;
     case 'move': W.hideDice(); await W.walk(i, e.path, () => stepFx(W, i, cosOf(i)), tension(i, e.path[e.path.length - 1])); break;
     case 'fly': await W.fly(i, e.to); break;
     case 'salary': coinFly(screenOf(i), i, 5); money(i, e.amount); sfx.gain(); W.mood(i, 'happy', 1.2); await toast(`給料 +${e.amount}万`, 0.9); break;
