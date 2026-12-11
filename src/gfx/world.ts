@@ -9,7 +9,7 @@ import { lookOf, LAND, THEME, TONE, blend } from '../look.ts';
 import type { Equip, Theme } from '../look.ts';
 
 interface Pawn { root: Node3; head: Node3; body: Node3; ch: CharId; pos: number; mood: M.Mood; until: number; blink: number; hop: number; out: boolean; seat: number; phase: number }
-interface TileView { root: Node3; base: Node3; lot: Node3; owner: number | null; level: number; glow: Node3 | null; bump: number }
+interface TileView { root: Node3; base: Node3; lot: Node3; ring: Node3 | null; owner: number | null; level: number; glow: Node3 | null; bump: number }
 export interface View { target: V3; dist: number; pitch: number; yaw: number }
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -26,9 +26,11 @@ export class World {
     root.attach(r.node(M.props)); this.balloon = r.node(M.balloon); root.attach(this.balloon);
     for (let i = 0; i < 9; i++) { const c = r.node(M.cloud); c.shadow = false; c.p = [M.rnd() * 40 - 24, i < 5 ? -6 - M.rnd() * 5 : 1 + M.rnd() * 4, i < 5 ? M.rnd() * 30 - 18 : -16 - M.rnd() * 14]; c.scale(i < 5 ? 1.3 : 1.8); c.r[1] = M.rnd() * 6; this.clouds.push(c); root.attach(c); }
     const plinth = r.node(M.plinth).mesh;
+    // 持ち主の色の縁取り（遠くからでも誰の土地か分かる）
+    const ringM = r.node(g => { const y = 0.4, q = { c: '#ffffff', m: 3 }; const strip = (x0: number, z0: number, x1: number, z1: number) => g.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], q); const X = 0.56, Z = 0.81, w = 0.085; strip(-X, -Z, X, -Z + w); strip(-X, Z - w, X, Z); strip(-X, -Z + w, -X + w, Z - w); strip(X - w, -Z + w, X, Z - w); }).mesh;
     TILES.forEach((t, i) => {
-      const n = new Node3(); n.p = M.tilePos(i); n.r = [0, M.tileRot(i), 0]; root.attach(n); const top = r.node(g => M.plate(g, i)); top.tex = this.atlas; n.attach(top); const base = new Node3(plinth); base.tint = hex('#f4efe2'); if (t.kind === 'land') n.attach(base); const lot = new Node3(); lot.p = [0, 0.39, -0.36]; n.attach(lot);
-      this.tiles.push({ root: n, base, lot, owner: null, level: -1, glow: null, bump: 0 });
+      const n = new Node3(); n.p = M.tilePos(i); n.r = [0, M.tileRot(i), 0]; root.attach(n); const top = r.node(g => M.plate(g, i)); top.tex = this.atlas; n.attach(top); const base = new Node3(plinth); base.tint = hex('#f4efe2'); if (t.kind === 'land') n.attach(base); const lot = new Node3(); lot.p = [0, 0.39, -0.36]; n.attach(lot); let ring: Node3 | null = null; if (t.kind === 'land') { ring = new Node3(ringM); ring.show = false; ring.shadow = false; n.attach(ring); }
+      this.tiles.push({ root: n, base, lot, ring, owner: null, level: -1, glow: null, bump: 0 });
       if (t.kind === 'event') { const c = r.node(M.crystal); c.p = [0, 0.9, -0.4]; n.attach(c); this.crystals.push(c); }
     });
     this.glowMesh = r.node(g => g.slab(0, 0, 1.12, 1.62, 0.12, [[0, 0], [0.002, 0]], { c: '#ffffff', m: 3 })).mesh;
@@ -115,8 +117,9 @@ export class World {
 
   // ---- 土地と建物 ----
   private parts(level: number, group: number, skin = '') { if (level !== 4) skin = ''; const k = level + ':' + group + ':' + skin; let v = this.cache.get(k); if (!v) { v = M.buildingParts(level, group, LAND[skin]).map(f => this.r.node(f).mesh); this.cache.set(k, v); } return v; }
-  private tint(tv: TileView, owner: number | null) { const c = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]), a = tv.base.tint; tween(0.4, k => { tv.base.tint = mixc(a, c, k); }); tv.owner = owner; }
-  setTile(i: number, owner: number | null, level: number) { const tv = this.tiles[i]; if (TILES[i].kind !== 'land') return; tv.base.tint = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]); tv.owner = owner; tv.level = owner === null ? -1 : level; this.fill(tv, i); }
+  private tint(tv: TileView, owner: number | null) { const c = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]), a = tv.base.tint; tween(0.4, k => { tv.base.tint = mixc(a, c, k); }); tv.owner = owner; this.ringOf(tv, owner); }
+  private ringOf(tv: TileView, owner: number | null) { if (!tv.ring) return; tv.ring.show = owner !== null; if (owner !== null) tv.ring.tint = mixc(hex(M.OWNER[owner]), [1, 1, 1], 0.08); }
+  setTile(i: number, owner: number | null, level: number) { const tv = this.tiles[i]; if (TILES[i].kind !== 'land') return; tv.base.tint = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]); tv.owner = owner; this.ringOf(tv, owner); tv.level = owner === null ? -1 : level; this.fill(tv, i); }
   private fill(tv: TileView, i: number) { tv.lot.kids = []; if (tv.owner === null) return; tv.lot.attach(...this.parts(tv.level, (TILES[i] as any).color, this.looks[tv.owner]?.land).map((m, k) => { const n = new Node3(m); if (tv.level === 0 && k === 1) n.tint = hex(M.OWNER[tv.owner!]); return n; })); }
   async build(i: number, owner: number, from: number, level: number) {
     const tv = this.tiles[i]; this.focus(i, 12.5); this.tint(tv, owner); const wp = M.local(i, 0, -0.36, 0.4);
