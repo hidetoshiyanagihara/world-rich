@@ -6,7 +6,8 @@ import { portrait, LV_ICON } from './portrait.ts';
 import { DICE, LAND, THEME } from './look.ts';
 import { sfx, unlock } from './audio.ts';
 import { FX } from './fx.ts';
-export interface Hooks { show(id: string): void; title(): void; toast(h: string, s?: number, c?: string): unknown; sheet(h: string): unknown; applyTheme(): void; confetti(): void; preview(id: string): void }
+import { CHARS } from './engine/data.ts';
+export interface Hooks { show(id: string): void; title(): void; toast(h: string, s?: number, c?: string): unknown; sheet(h: string): unknown; applyTheme(): void; confetti(): void; preview(id: string): void; setChar(c: string): void }
 let H: Hooks; export const setHooks = (h: Hooks) => { H = h; };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -46,10 +47,10 @@ export function collection() {
   const list = tab === 'own' ? mine : [...ITEMS.filter(i => i.kind === tab)].sort((x, y) => +has(y) - +has(x));
   const cell = (i: Item) => { const own = has(i), eq = own && my.equip[slot(i)] === i.id, label = !own ? 'ガチャで当たる' : i.kind === 'stamp' ? '友達との対戦用' : eq ? '使用中' : '使う'; return `<div class="cell"><button data-id="${i.id}" ${own ? '' : 'disabled'}>${card(i, `<small class="${eq ? 'nw' : ''}"><span class="${own && !eq && i.kind !== 'stamp' ? 'nr' : ''}">${label}</span></small>`, own ? (eq ? 'eq' : '') : 'no')}</button>${FX[i.id] ? `<button class="fxb" data-fx="${i.id}">▶ 演出を見る</button>` : ''}</div>`; };
   const n = (k: Kind) => ITEMS.filter(i => i.kind === k && has(i)).length;
-  page(`${head('集めた景品')}<div class="chips tabs"><button data-k="own" class="${tab === 'own' ? 'on' : ''}">持っている ${mine.length}/${ITEMS.length}</button>${KIND_KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${KIND_NAME[k]} ${n(k)}</button>`).join('')}</div>${list.length ? `<p class="note">景品を押すと使えます。もう一度押すと元にもどります。</p><div class="grid">${list.map(cell).join('')}</div>` : `<div class="empty">まだ景品がありません<br>ガチャを引くと、ここに並びます</div><button class="go" id="kg">ガチャを引く</button>`}`); on('kg', gachaPage);
+  page(`${head('集めた景品')}<div class="chips tabs"><button data-k="own" class="${tab === 'own' ? 'on' : ''}">持っている ${mine.length}/${ITEMS.length}</button>${KIND_KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${KIND_NAME[k]} ${n(k)}</button>`).join('')}</div>${list.length ? `<p class="note">景品を押すと「使用中」になり、次の試合から反映されます。もう一度押すと元にもどります。<br>衣装はそのキャラで、サイコロは自分が振るとき、ランドマークは自分の建物に、空と島は盤全体に出ます。スタンプは友達との対戦で使えます。</p><div class="grid">${list.map(cell).join('')}</div>` : `<div class="empty">まだ景品がありません<br>ガチャを引くと、ここに並びます</div><button class="go" id="kg">ガチャを引く</button>`}`); on('kg', gachaPage);
   on('pgb', H.title); $('page').querySelectorAll<HTMLElement>('[data-k]').forEach(b => (b.onclick = () => { sfx.tap(); tab = b.dataset.k as Kind | 'own'; collection(); }));
   $('page').querySelectorAll<HTMLElement>('[data-fx]').forEach(b => (b.onclick = () => { unlock(); sfx.tap(); H.preview(b.dataset.fx!); }));
-  $('page').querySelectorAll<HTMLElement>('[data-id]').forEach(b => (b.onclick = async () => { const i = ITEMS.find(x => x.id === b.dataset.id)!; if (i.kind === 'stamp') return; sfx.card(); const s = slot(i); try { await equip(s, my.equip[s] === i.id ? '' : i.id); H.applyTheme(); } catch (e) { oops(e); } const y = $('page').scrollTop; collection(); $('page').scrollTop = y; }));
+  $('page').querySelectorAll<HTMLElement>('[data-id]').forEach(b => (b.onclick = async () => { const i = ITEMS.find(x => x.id === b.dataset.id)!; if (i.kind === 'stamp') return; sfx.card(); const s = slot(i); const on1 = my.equip[s] !== i.id; try { await equip(s, on1 ? i.id : ''); H.applyTheme(); if (on1 && my.equip[s] === i.id) { if (i.kind === 'cos') { const nm = CHARS[i.char as keyof typeof CHARS].name; H.setChar(i.char!); H.toast(`${nm}の衣装を着ました<br><small>次の試合は${nm}で出ます</small>`, 2.2); } else H.toast({ dice: '自分がサイコロを振るときに使われます', board: '盤の空と島が変わりました', land: '自分のランドマークがこの見た目になります' }[i.kind as 'dice'] ?? '使用中にしました', 1.8); } } catch (e) { oops(e); } const y = $('page').scrollTop; collection(); $('page').scrollTop = y; }));
 }
 let rk: 'week' | 'all' = 'week';
 export async function ranking() {
