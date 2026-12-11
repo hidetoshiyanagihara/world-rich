@@ -155,7 +155,10 @@ export function craneArm(g: Geo) { const q = { c: '#ffb521' }; g.box(0.32, 0, 0,
 export function pawnBody(g: Geo, ch: CharId, k: Look) {
   const tm = k.shine ? 2 : 0;
   g.lathe(0, 0.06, 0, [[0.15, 0], [0.19, 0.03], [0.18, 0.12], [0.13, 0.3], [0.1, 0.37]], 18, { c: k.cloth });
-  for (const s of [-1, 1]) g.ball(s * 0.07, 0.05, 0.03, 0.07, { c: '#3a2c28' }, 8, 0.75); // 腕は別の部品（喜怒哀楽で動かす）
+  // 足と腕は別の部品（歩く・喜怒哀楽で動かす）。襟と腰まわりで服らしく
+  g.lathe(0, 0.335, 0, [[0.135, 0], [0.12, 0.035], [0.085, 0.05]], 18, { c: k.trim });
+  if (ch === 'riri' || ch === 'koto') g.lathe(0, 0.05, 0, [[0.215, 0], [0.205, 0.03], [0.16, 0.12], [0.14, 0.14]], 20, { c: ch === 'riri' ? k.trim : k.cloth });
+  else g.lathe(0, 0.15, 0, [[0.182, 0], [0.182, 0.03], [0.175, 0.035]], 18, { c: ch === 'gen' ? '#e8b23d' : '#5b4636' });
   if (ch === 'haru') { g.box(0, 0.2, 0.15, 0.2, 0.035, 0.05, { c: k.trim }); g.cyl(0.21, 0.1, 0.1, 0.028, 0.24, { c: '#fdfdfd' }, 8); }
   if (ch === 'riri') { g.box(0, 0.22, 0.17, 0.12, 0.09, 0.06, { c: '#333844' }); g.cyl(0, 0.24, 0.19, 0.035, 0.03, { c: '#9fd4ff', m: 2 }, 10); }
   if (ch === 'sora') { g.lathe(0, 0.37, 0, [[0.09, -0.02], [0.15, 0], [0.15, 0.05], [0.09, 0.07]], 16, { c: k.trim }); g.rot([-0.08, 0.36, -0.12], [0.5, 0, 0.3], () => g.box(0, -0.2, 0, 0.09, 0.22, 0.03, { c: k.trim })); g.box(0, 0.12, 0.16, 0.16, 0.03, 0.04, { c: '#6b4426' }); }
@@ -166,9 +169,14 @@ export function pawnBody(g: Geo, ch: CharId, k: Look) {
 /** 腕：肩を原点にして下へ垂らす。s=1 が右腕 */
 export function pawnArm(g: Geo, s: number, k: Look) { g.ball(s * 0.02, -0.06, 0, 0.06, { c: k.cloth }, 8, 1.5); g.ball(s * 0.03, -0.14, 0.03, 0.045, { c: k.skin }, 8); }
 export const ARM_AT = (s: number): V3 => [s * 0.17, 0.3, 0.0];
+/** 足：腰を原点に。歩くと前後にふる */
+export function pawnLeg(g: Geo, k: Look) { g.cyl(0, -0.06, 0, 0.035, 0.06, { c: k.skin }, 8); g.ball(0, -0.065, 0.03, 0.068, { c: '#3a2c28' }, 10, 0.72); g.ball(0, -0.04, 0.05, 0.03, { c: '#fff' }, 6, 0.5); }
+export const LEG_AT = (s: number): V3 => [s * 0.072, 0.11, 0];
 export function pawnHead(g: Geo, ch: CharId, k: Look) {
   const H = { c: k.hair }, tm = k.shine ? 2 : 0;
   g.ball(0, 0, 0, 0.23, { c: k.skin }, 20, 0.95);
+  // 前髪（帽子の人は少なめ）
+  if (ch !== 'haru' && ch !== 'gen') for (const [x, y, r] of [[-0.13, 0.155, 0.075], [-0.05, 0.185, 0.08], [0.045, 0.188, 0.08], [0.13, 0.16, 0.072]] as const) g.ball(x, y, 0.145, r, { c: k.hair }, 10, 0.8);
   // 顔の絵を貼る面
   const row = FACE_ROWS.indexOf(ch), n = 8, R = 0.234; const P = (u: number, v: number): V3 => { const a = (u - 0.5) * 2.0, b = (v - 0.52) * 1.75; return [Math.sin(a) * Math.cos(b) * R, Math.sin(b) * R * 0.95, Math.cos(a) * Math.cos(b) * R]; };
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i / n, b = (i + 1) / n, c = j / n, d = (j + 1) / n, U = (x: number) => x / 4, V = (y: number) => 1 - (row + 1 - y) / 6; g.quad(P(a, c), P(b, c), P(b, d), P(a, d), { c: '#ffffff', m: 7 }, [U(a), V(c), U(b), V(c), U(b), V(d), U(a), V(d)]); }

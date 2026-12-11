@@ -59,7 +59,7 @@ function hud() {
 const pillEls: HTMLElement[] = [];
 function drawPills() {
   const pl = $('plaque'); if (!S || $('hud').hidden || !$('result').hidden) { pl.hidden = true; for (const k in pillEls) pillEls[k].hidden = true; return; }
-  { const s = W.r.project([-2.3, 0.4, -2.3]); pl.hidden = s[2] < 1 || s[2] < 11 || s[1] < W.topH + 40 || s[1] > W.r.H - 30; const sc = Math.max(0.85, Math.min(1.45, 24 / s[2])); pl.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-50%) scale(${sc.toFixed(2)})`; }
+  { const s = W.r.project([-2.3, 0.4, -2.3]); pl.hidden = s[2] < 1 || W.cur.dist < 12.5 || s[1] < W.topH + 40 || s[1] > W.r.H - 30; const sc = Math.max(0.85, Math.min(1.45, 24 / s[2])); pl.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-50%) scale(${sc.toFixed(2)})`; }
   for (const i of OWNABLE) { let el = pillEls[i]; if (!el) { el = pillEls[i] = document.createElement('div'); el.className = 'pill'; $('pills').append(el); } const tv = W.tiles[i]; if (tv.owner === null) { el.hidden = true; continue; } const s = W.r.project(local(i, 0, 0.98, 0.42)); el.hidden = s[2] < 1; const l = S.lands[i], same = l.owner === tv.owner; const sp = TILES[i].kind === 'spot', mult = !same ? 1 : (sp ? 2 ** (spotCount(S, tv.owner) - 1) : hasGroup(S, tv.owner, i) ? 2 : 1) * (S.festival === i ? 2 : 1), lm = same && !sp && l.level === 4, key = same ? `${tollOf(S, i, null)}|${mult}|${lm}|${sp}` : ''; if (el.dataset.k !== key) { el.dataset.k = key; el.classList.toggle('sp', sp); el.innerHTML = same ? `${lm ? '<i class="cr"></i>' : sp ? '<i class="st">★</i>' : ''}<b>${tollOf(S, i, null)}</b><small>万</small>${mult > 1 ? `<em>×${mult}</em>` : ''}` : ''; } const bg = OWNER[tv.owner]; if (el.dataset.c !== bg) { el.dataset.c = bg; el.style.setProperty('--c', bg); } const sc = Math.max(0.78, Math.min(1.45, 17 / s[2])); el.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-50%) scale(${sc.toFixed(2)})`; }
 }
 function panel(html: string, slim = false, mid = false) { const p = $('panel'); p.hidden = !html; p.className = (slim ? 'slim' : '') + (mid ? ' mid' : ''); p.innerHTML = html; const side = landscape() && !!html && !mid && !slim; p.classList.toggle('side', side); W.panelW = side ? p.offsetWidth + 12 : 0; W.panelH = (mid || side) && landscape() ? 0 : html ? Math.max(120, p.offsetHeight) : 120; return p; }
@@ -190,7 +190,7 @@ async function playOnline(c: Conn) {
   const id = ++run; unlock(); music(true); auto = false; store(SAVE, null); online = c; c.onView = () => {}; const game = c.v.game; me = c.v.you;
   // 途中から入ったとき・たまりすぎたときは、最新の盤面まで飛ばす
   let first = c.q.length && c.v.entries[0]?.by === -1 && c.q.length <= 8 ? c.q.shift()! : null; if (!first) { first = c.q[c.q.length - 1] ?? null; c.q = []; } S = first ? first.state : c.v.state!;
-  tape = []; const seats = c.v.seats; looks = seats.map(s => s?.equip ?? {}); cash = S.players.map(p => p.cash); show(''); W.reset(S.players.map(p => p.char), looks); W.setTheme(my.equip.board); W.orbit = false; W.overview(); speed(); sync(); if (S.round === 1) toast(`あなたは${me + 1}番目`, 1.6);
+  tape = []; const seats = c.v.seats; looks = seats.map(s => s?.equip ?? {}); cash = S.players.map(p => p.cash); show(''); W.reset(S.players.map(p => p.char), looks); W.setTheme(my.equip.board); W.orbit = false; W.overview(); speed(); sync(); if (S.round === 1 && S.turn === 0 && S.phase === 'roll' && S.players.every(p => p.pos === 0)) await orderDraw(); else if (S.round === 1) toast(`あなたは${me + 1}番目`, 1.6);
   c.onStamp = (seat, sid) => stampShow(seat, sid);
   const gone = () => id !== run || c.closed || c.v.game !== game;
   while (!gone()) {
@@ -224,7 +224,23 @@ function start() {
   store(OPT, opt); const others = (Object.keys(CHARS) as CharId[]).filter(c => c !== opt.char); const n = opt.n + 1; for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; } const cpu = others.slice(0, opt.n); me = Math.floor(Math.random() * n);
   const ps = cpu.map(c => ({ name: CHARS[c].name, char: c, cpu: true })); ps.splice(me, 0, { name: 'あなた', char: opt.char, cpu: false }); begin(createGame({ players: ps, seed: (Math.random() * 2 ** 31) | 0 }), me);
 }
-function begin(s: State, m: number) { tape = []; S = s; me = m; auto = s.players[m].bankrupt; cash = s.players.map(p => p.cash); looks = s.players.map((_, i) => (i === m ? my.equip : {})); online = null; show(''); W.reset(s.players.map(p => p.char), looks); W.setTheme(my.equip.board); W.orbit = false; W.overview(); s.players.forEach((p, i) => { W.pawns[i].pos = p.pos; }); s.players.forEach((p, i) => W.syncPawn(i, p.pos)); if (s.round === 1 && s.turn === 0 && s.phase === 'roll') toast(`${me + 1}番目にスタート！`, 1.8); loop(); }
+/** 試合の最初：伏せたカードを1枚えらんで順番を発表する（順番そのものは試合を作るときに公平に決まっている） */
+function orderDraw(): Promise<void> {
+  const n = S.players.length, el = $('order'); el.hidden = false; sfx.card();
+  el.innerHTML = `<div class="ob"><h3>カードを1枚えらんで<br>順番を決めよう</h3><div class="oc">${S.players.map((_, k) => `<button data-k="${k}" style="animation-delay:${k * 0.08}s"><div class="in"><div class="bk"><b>W</b><i>R</i></div><div class="fr"></div></div></button>`).join('')}</div><p id="op">${auto ? '' : 'どれでも好きなカードをタップ'}</p></div>`;
+  return new Promise(res => {
+    let done = false; const cards = [...el.querySelectorAll<HTMLElement>('[data-k]')];
+    const pick = async (k: number) => {
+      if (done) return; done = true; sfx.tap(); const rest = S.players.map((_, i) => i).filter(i => i !== me).sort(() => Math.random() - 0.5); const who = cards.map((_, j) => (j === k ? me : rest.shift()!));
+      const show = (j: number) => { const p = who[j]; cards[j].querySelector('.fr')!.innerHTML = `${face(p, 'happy')}<b>${p + 1}</b><small>番目</small><span style="background:${OWNER[p]}">${esc(isMe(p) ? 'あなた' : name(p))}</span>`; cards[j].classList.add('open'); if (isMe(p)) cards[j].classList.add('mine'); };
+      show(k); sfx.pop(); await wait(0.7); for (let j = 0; j < n; j++) if (j !== k) { show(j); sfx.step(j); await wait(0.25); }
+      $('op').innerHTML = `<b>あなたは${me + 1}番目！</b>`; sfx.done(); await wait(1.4); el.hidden = true; el.innerHTML = ''; res();
+    };
+    cards.forEach((c, k) => (c.onclick = () => pick(k)));
+    wait(auto ? 0.6 : 8).then(() => pick(Math.floor(Math.random() * n)));
+  });
+}
+function begin(s: State, m: number) { tape = []; S = s; me = m; auto = s.players[m].bankrupt; cash = s.players.map(p => p.cash); looks = s.players.map((_, i) => (i === m ? my.equip : {})); online = null; show(''); W.reset(s.players.map(p => p.char), looks); W.setTheme(my.equip.board); W.orbit = false; W.overview(); s.players.forEach((p, i) => { W.pawns[i].pos = p.pos; }); s.players.forEach((p, i) => W.syncPawn(i, p.pos)); if (s.round === 1 && s.turn === 0 && s.phase === 'roll' && s.players.every(p => p.pos === 0)) { const r = run; orderDraw().then(() => { if (r === run) loop(); }); } else loop(); }
 /** 景品の画面から、演出だけを試しに見る */
 async function preview(id: string) {
   const it = ITEMS.find(x => x.id === id)!, ch = (it.char ?? opt.char) as CharId, t = ++run; online = null; auto = false; clock.speed = 1; me = 0; S = createGame({ players: [{ name: 'あなた', char: ch, cpu: false }, { name: 'ゲン', char: ch === 'gen' ? 'riri' : 'gen', cpu: true }], seed: 1 }); looks = [{ ...my.equip, [it.kind === 'cos' ? 'cos:' + ch : it.kind]: id }, {}]; cash = [0, 0]; show('demo'); panel(''); W.panelH = 120; W.orbit = false; W.userYaw = 0; W.userZoom = 1; W.setTheme(it.kind === 'board' ? id : my.equip.board); W.reset(S.players.map(p => p.char), looks); ([[7, 0, 2], [8, 1, 3], [13, 0, 3], [16, 1, 1], [20, 0, 2], [23, 1, 3]] as const).forEach(([i, o, l]) => W.setTile(i, o, l)); W.syncPawn(0, it.kind === 'land' ? 4 : 0); W.syncPawn(1, 17); W.overview(); W.cur = { ...W.want, target: [...W.want.target] as any };

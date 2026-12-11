@@ -7,6 +7,7 @@ for(let g=0;g<N;g++){ const r=await p.evaluate(async g=>{ const c=q=>document.qu
  for(let k=0;k<6000;k++){ await step(6); if(k%20===0)await new Promise(r=>setTimeout(r,0));
   if(!c('#result').hidden) break; const S=__wr.S; const key=S.round+':'+S.turn+':'+S.phase; idle=key===last?idle+1:0; last=key; if(idle>400) return {stuck:key,html:c('#panel').innerHTML.slice(0,300)};
   if(document.documentElement.scrollWidth>innerWidth) overflow++;
+  if(!c('#order').hidden&&c('#order [data-k]')){document.querySelectorAll('#order [data-k]')[0].click(); seen.order=1; continue;}
   if(!c('#mini').hidden&&c('#mini [data-k]')&&c('#mr button')){ if(Math.random()<.25&&c('#mq'))c('#mq').click(); else document.querySelectorAll('#mini [data-k]')[Math.floor(Math.random()*3)].click(); seen.mini=1; continue; }
   if(c('#panel').hidden) continue; seen[S.turn===__wr.me?S.phase:'cpu']=1; const R=Math.random();
   if(c('.nums')){ const a=document.querySelectorAll('.nums button'); const x=a[Math.floor(Math.random()*a.length)]; x.click(); x.click(); seen.navi=1; continue; }

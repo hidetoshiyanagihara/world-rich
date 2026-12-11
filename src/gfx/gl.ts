@@ -76,7 +76,7 @@ export class Geo {
 }
 export interface Mesh { vao: WebGLVertexArrayObject; buf: WebGLBuffer; n: number }
 export class Node3 {
-  p: V3 = [0, 0, 0]; r: V3 = [0, 0, 0]; s: V3 = [1, 1, 1]; kids: Node3[] = []; show = true; tint: V3 = [1, 1, 1]; add: V3 = [0, 0, 0]; alpha = 1; uvo: [number, number] = [0, 0]; tex: WebGLTexture | null = null; shadow = true; w: M4 = m4.id();
+  p: V3 = [0, 0, 0]; r: V3 = [0, 0, 0]; s: V3 = [1, 1, 1]; kids: Node3[] = []; show = true; tint: V3 = [1, 1, 1]; add: V3 = [0, 0, 0]; alpha = 1; uvo: [number, number] = [0, 0]; tex: WebGLTexture | null = null; shadow = true; outline = 0; w: M4 = m4.id();
   constructor(public mesh: Mesh | null = null) {}
   attach(...k: Node3[]) { this.kids.push(...k); return this; }
   drop(k: Node3) { const i = this.kids.indexOf(k); if (i >= 0) this.kids.splice(i, 1); }
@@ -84,23 +84,26 @@ export class Node3 {
 }
 const VS = `#version 300 es
 layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec3 c;layout(location=3) in vec2 m;layout(location=4) in vec2 uv;
-uniform mat4 VP,M,LVP;uniform vec2 uvo;out vec3 vP,vN,vC;out vec2 vM,vU;out vec4 vS;
-void main(){vec4 w=M*vec4(p,1.);vP=w.xyz;vN=mat3(M)*n;vC=c;vM=m;vU=uv+uvo;vS=LVP*w;gl_Position=VP*w;}`;
+uniform mat4 VP,M,LVP;uniform vec2 uvo;uniform float ol;out vec3 vP,vN,vC;out vec2 vM,vU;out vec4 vS;
+void main(){vec4 w=M*vec4(p,1.);if(ol>0.)w.xyz+=normalize(mat3(M)*n)*ol;vP=w.xyz;vN=mat3(M)*n;vC=c;vM=m;vU=uv+uvo;vS=LVP*w;gl_Position=VP*w;}`;
 const FS = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 vP,vN,vC;in vec2 vM,vU;in vec4 vS;out vec4 o;
-uniform vec3 eye,L,tint,addc,sT,sH,sD,sunC,ambC;uniform float time,alpha,night;uniform sampler2DShadow sh;uniform sampler2D tex;
+uniform vec3 eye,L,tint,addc,sT,sH,sD,sunC,ambC;uniform float time,alpha,night,ol,toon;uniform sampler2DShadow sh;uniform sampler2D tex;
 float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 vec3 sky(vec3 d){float y=d.y;vec3 a=mix(sH,sT,smoothstep(0.,.65,y));return mix(a,mix(sH,sD,.55),smoothstep(0.,-.8,y));}
 void main(){
+ if(ol>0.){o=vec4(vec3(.16,.1,.13)*mix(vec3(1.),ambC,.4),1.);return;}
  vec3 N=normalize(vN),V=normalize(eye-vP);int m=int(vM.x+.5);vec3 col=vC*tint;float a=alpha;
  if(m==5||m==7){vec4 t=texture(tex,vU);if(m==7&&t.a<.35)discard;col=t.rgb*tint;}
  float nl=max(dot(N,L),0.);vec3 q=vS.xyz/vS.w*.5+.5;float s=1.;
  if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&q.z<1.){s=0.;float e=1./2048.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sh,vec3(q.xy+vec2(i,j)*e*1.4,q.z-.0016));s/=9.;}
  vec3 amb=mix(vec3(.40,.41,.48),vec3(.56,.63,.75),N.y*.5+.5)*ambC;
  vec3 R=reflect(-V,N),Hh=normalize(L+V);float fr=pow(1.-max(dot(N,V),0.),4.);
+ if(toon>0.){nl=smoothstep(.12,.22,nl);s=smoothstep(.35,.6,s);amb=mix(amb,vec3(.62,.62,.7)*ambC,.5);}
  vec3 lit=col*(amb+sunC*nl*s*.62);
+ if(toon>0.&&m!=3){float fr2=pow(1.-max(dot(N,V),0.),3.);lit+=vec3(1.,.97,.92)*smoothstep(.45,.6,fr2)*.22*nl;}
  if(m==0||m==5||m==7){lit+=fr*.10*vec3(.7,.85,1.);}
  if(m==1){vec2 f=fract(vU),id=floor(vU);float w=step(.13,f.x)*step(f.x,.87)*step(.2,f.y)*step(f.y,.84);vec3 g=mix(vec3(.16,.34,.55),sky(R),.45+.5*fr);g+=pow(max(dot(N,Hh),0.),60.)*s*.8;float on=step(mix(.74,.28,night),h2(id+vM.y));g=mix(g,vec3(1.,.84,.46),on*.9);lit=mix(lit,g,w);}
  if(m==2){lit=col*(amb*.75+sunC*nl*s*.5)+col*sky(R)*.35+vec3(1.,.95,.8)*pow(max(dot(N,Hh),0.),38.)*(.3+.7*s);}
@@ -166,7 +169,9 @@ export class Renderer {
     gl.disable(gl.CULL_FACE); gl.useProgram(this.bg.p); gl.depthFunc(gl.ALWAYS); gl.depthMask(false); const t = Math.tan(this.fov / 2); gl.uniform3f(this.bg.u.F, -view[2], -view[6], -view[10]); gl.uniform3f(this.bg.u.X, view[0], view[4], view[8]); gl.uniform3f(this.bg.u.Y, view[1], view[5], view[9]); gl.uniform2f(this.bg.u.tn, t * this.W / this.H, t); gl.uniform3fv(this.bg.u.L, norm([-0.55, 0.35, -0.75])); gl.uniform1f(this.bg.u.time, time); this.sky(this.bg.u); gl.bindVertexArray(this.pvao); gl.disableVertexAttribArray(0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enableVertexAttribArray(0); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.CULL_FACE);
     const u = this.main.u; gl.useProgram(this.main.p); gl.uniformMatrix4fv(u.VP, false, this.vp); gl.uniformMatrix4fv(u.LVP, false, this.lvp); gl.uniform3fv(u.eye, eye); gl.uniform3fv(u.L, this.L); gl.uniform1f(u.time, time); this.sky(u); gl.uniform3fv(u.sunC, this.theme.sun); gl.uniform3fv(u.ambC, this.theme.amb); gl.uniform1i(u.sh, 0); gl.uniform1i(u.tex, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.depth); gl.activeTexture(gl.TEXTURE1);
     this.draws = 0; this.tris = 0; const draw = (n: Node3) => { gl.uniformMatrix4fv(u.M, false, n.w); gl.uniform3fv(u.tint, n.tint); gl.uniform3fv(u.addc, n.add); gl.uniform1f(u.alpha, n.alpha); gl.uniform2fv(u.uvo, n.uvo); gl.bindTexture(gl.TEXTURE_2D, n.tex ?? this.white); gl.bindVertexArray(n.mesh!.vao); gl.drawArrays(gl.TRIANGLES, 0, n.mesh!.n); this.draws++; this.tris += n.mesh!.n / 3; };
-    list.forEach(draw); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE); tr.forEach(draw);
+    // 輪郭（キャラだけ）：裏返した殻を少し太らせて暗く塗る
+    gl.cullFace(gl.FRONT); for (const n of list) if (n.outline > 0) { gl.uniform1f(u.ol, n.outline); draw(n); } gl.cullFace(gl.BACK); gl.uniform1f(u.ol, 0);
+    for (const n of list) { gl.uniform1f(u.toon, n.outline > 0 ? 1 : 0); draw(n); } gl.uniform1f(u.toon, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE); tr.forEach(draw);
     // 粒（ほこり・紙吹雪・コイン）
     const R: V3 = [view[0], view[4], view[8]], U: V3 = [view[1], view[5], view[9]], d: number[] = [];
     for (const q of this.parts.slice()) { q.t += dt; if (q.t > q.life) { this.parts.splice(this.parts.indexOf(q), 1); continue; } if (q.t < 0) continue; q.v[1] -= q.g * dt; q.p[0] += q.v[0] * dt; q.p[1] += q.v[1] * dt; q.p[2] += q.v[2] * dt; const k = q.t / q.life, sz = q.size * (q.soft ? 0.5 + k : 1), al = q.a * (1 - k * k), wob = q.soft || q.shape === 2 ? 1 : Math.cos(q.t * q.spin); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) d.push(q.p[0] + (R[0] * x * wob + U[0] * y) * sz, q.p[1] + (R[1] * x * wob + U[1] * y) * sz, q.p[2] + (R[2] * x * wob + U[2] * y) * sz, x, y, q.c[0], q.c[1], q.c[2], q.soft ? al : q.shape === 1 ? -(2 + al) : q.shape === 2 ? -(4 + al) : -al); }

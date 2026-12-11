@@ -8,7 +8,7 @@ import { sfx, buzz } from '../audio.ts';
 import { lookOf, LAND, THEME, TONE, blend } from '../look.ts';
 import type { Equip, Theme } from '../look.ts';
 
-interface Pawn { root: Node3; inner: Node3; arms: Node3[]; act: string; actT: number; head: Node3; body: Node3; ch: CharId; pos: number; mood: M.Mood; until: number; blink: number; hop: number; out: boolean; seat: number; phase: number }
+interface Pawn { root: Node3; inner: Node3; arms: Node3[]; legs: Node3[]; walk: number; act: string; actT: number; head: Node3; body: Node3; ch: CharId; pos: number; mood: M.Mood; until: number; blink: number; hop: number; out: boolean; seat: number; phase: number }
 interface TileView { root: Node3; base: Node3; lot: Node3; ring: Node3 | null; owner: number | null; level: number; glow: Node3 | null; bump: number }
 export interface View { target: V3; dist: number; pitch: number; yaw: number }
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -72,7 +72,8 @@ export class World {
     const ae = (this.r.W - this.panelW) / this.r.H, dist = Math.max(hi, side ? half / (tf * ae) / 0.96 : 0), uu = center(dist), s = Math.SQRT1_2, sx = this.panelW / this.r.W * tf * (this.r.W / this.r.H) * dist, up = -uu;
     this.want = { target: [-up * s + sx * s, 0, -up * s - sx * s], dist, pitch: P, yaw }; this.orbit = false; this.ease = 3.2;
   }
-  focus(i: number, dist = 15.5) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = L ? Math.max(7.6, dist * 0.6) : dist * (asp > 1 ? 0.95 : 1), pitch = 0.64, k = L ? 0.84 : 0.92; this.want = { target: this.shifted([p[0] * k, 0.3, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
+  /** tall：スカイタワーやランドマークが建つマス。横画面では引いて上を見せる（てっぺんが切れないように） */
+  focus(i: number, dist = 15.5, tall = (this.tiles[i]?.level ?? 0) >= 3) { const L = this.r.W > this.r.H, asp = Math.max(1, (this.r.W / this.r.H) / 0.5), p = M.tilePos(i), d = L ? Math.max(tall ? 10.5 : 7.6, dist * 0.6) : dist * (asp > 1 ? 0.95 : 1), pitch = L && tall ? 0.52 : 0.64, k = L ? 0.84 : 0.92, ty = L && tall ? 1.25 : 0.3; this.want = { target: this.shifted([p[0] * k, ty, p[2] * k], d, pitch), dist: d, pitch, yaw: Math.PI / 4 }; this.orbit = false; this.ease = 3.6; }
   title() { const p = this.r.W < this.r.H; this.want = { target: [0, p ? -0.4 : 0.6, 0], dist: p ? 25 : 18 * Math.tan(0.4) / Math.tan(this.r.fov / 2), pitch: 0.33, yaw: Math.PI / 4 }; this.cur = { ...this.want, target: [...this.want.target] as V3 }; this.orbit = true; }
   screen(i: number, y = 0.4, z = 0): [number, number, number] { return this.r.project(M.local(i, 0, z, y)); }
   pick(x: number, y: number): number { let best = -1, bd = 34; for (let i = 0; i < N; i++) { const s = this.r.project(M.local(i, 0, 0.1, 0.4)), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }
@@ -86,7 +87,7 @@ export class World {
   reset(chars: CharId[], looks: Equip[] = []) {
     this.looks = looks;
     clearTweens(); this.toneNo++; this.paint(THEME[this.themeId]); for (const p of this.pawns) this.r.root.drop(p.root); this.pawns = []; for (let i = 0; i < N; i++) this.setTile(i, null, -1); this.mark([]); this.dice.forEach(d => (d.show = false)); this.craneM.show = false; this.flying = false; this.r.parts = [];
-    chars.forEach((ch, seat) => { const root = new Node3(), base = this.r.node(M.pawnBase), lk = lookOf(ch, looks[seat]), body = this.r.node(g => M.pawnBody(g, ch, lk)), head = this.r.node(g => M.pawnHead(g, ch, lk)); base.tint = hex(M.OWNER[seat]); head.tex = this.faces; head.p = [0, 0.6, 0]; const in_ = new Node3(); const arms = [1, -1].map(sd => { const a = this.r.node(g => M.pawnArm(g, sd, lk)); a.p = M.ARM_AT(sd); return a; }); in_.attach(body, head, ...arms); in_.s = [1, 1, 1]; root.attach(base, in_); root.scale(this.ps); root.r[1] = Math.PI / 4; const p: Pawn = { root, inner: in_, arms, act: '', actT: 0, head, body, ch, pos: 0, mood: 'normal', until: 0, blink: M.rnd() * 3, hop: 0, out: false, seat, phase: seat * 1.7 }; this.pawns.push(p); this.r.root.attach(root); });
+    chars.forEach((ch, seat) => { const root = new Node3(), base = this.r.node(M.pawnBase), lk = lookOf(ch, looks[seat]), body = this.r.node(g => M.pawnBody(g, ch, lk)), head = this.r.node(g => M.pawnHead(g, ch, lk)); base.tint = hex(M.OWNER[seat]); head.tex = this.faces; head.p = [0, 0.6, 0]; const in_ = new Node3(); const arms = [1, -1].map(sd => { const a = this.r.node(g => M.pawnArm(g, sd, lk)); a.p = M.ARM_AT(sd); return a; }), legs = [1, -1].map(sd => { const l = this.r.node(g => M.pawnLeg(g, lk)); l.p = M.LEG_AT(sd); return l; }); for (const n of [body, head, ...arms, ...legs]) n.outline = 0.024; in_.attach(...legs, body, head, ...arms); in_.s = [1, 1, 1]; root.attach(base, in_); root.scale(this.ps); root.r[1] = Math.PI / 4; const p: Pawn = { root, inner: in_, arms, legs, walk: 0, act: '', actT: 0, head, body, ch, pos: 0, mood: 'normal', until: 0, blink: M.rnd() * 3, hop: 0, out: false, seat, phase: seat * 1.7 }; this.pawns.push(p); this.r.root.attach(root); });
     this.pawns.forEach(p => this.place(p));
   }
   private spot(p: Pawn, tile: number): V3 {
@@ -105,15 +106,17 @@ export class World {
     if (p.act === 'cheer' && k < 1) { const a = Math.min(1, k / 0.5); y = Math.sin(a * Math.PI) * 0.6 + (a >= 1 ? Math.abs(Math.sin((k - 0.37) * 18)) * 0.12 * (1 - k) : 0); ry = ease.io(a) * Math.PI * 2; arm = 2.5 + Math.sin(t * 16) * 0.3; if (a >= 1 && k < 0.6) { sy = 0.82; sx = 1.12; } hz = Math.sin(t * 9) * 0.14; }
     else if (p.act === 'shock' && k < 1) { const a = Math.min(1, k / 0.2), back = k < 0.75 ? a : (1 - k) / 0.25; rx = -0.42 * back; y = Math.sin(a * Math.PI) * 0.22; jx = Math.sin(t * 70) * 0.035 * (1 - k); arm = 2.0 + Math.sin(t * 26) * 0.55; armF = -0.3; hx = -0.25 * back; sy = 1 + 0.06 * back; }
     else if (p.act) p.act = '';
+    const w = p.walk > 0 ? Math.sin((t - p.walk) * 17) : 0, wl = w * 0.6;
+    if (p.walk > 0 && !p.act) { armF = -w * 0.55; if (p.mood !== 'happy') arm = 0.18; }
     I.p = [jx, y, 0]; I.r = [rx, ry, rz]; I.s = [sx, sy, sx];
-    R.r = [armF, 0, arm]; L.r = [armF, 0, -arm];
+    R.r = [armF, 0, arm]; L.r = [-armF * (p.walk > 0 ? 1 : -1), 0, -arm]; p.legs[0].r = [wl, 0, 0]; p.legs[1].r = [-wl, 0, 0];
     p.head.p[1] = hy; p.head.r[0] = hx; p.head.r[2] = hz;
   }
   act(i: number, kind: 'cheer' | 'shock') { const p = this.pawns[i]; if (!p || p.out) return; p.act = kind; p.actT = clock.now; this.mood(i, kind === 'cheer' ? 'happy' : 'sad', 1.8); }
   mood(i: number, m: M.Mood, sec = 2) { const p = this.pawns[i]; if (p) { p.mood = m; p.until = clock.now + sec; } }
   /** tense：最後の何マスをじらすか（高い通行料・勝負どころの手前） */
   async walk(i: number, path: number[], onStep?: (t: number) => void, tense = 0) {
-    const p = this.pawns[i]; let n = 0;
+    const p = this.pawns[i]; let n = 0; p.walk = clock.now;
     for (const [k, t] of path.entries()) {
       const slow = k >= path.length - tense, last = k === path.length - 1, a = [...p.root.p] as V3, b = M.local(t, 0, isCorner(t) ? 0 : 0.42, 0.4);
       if (slow) { this.focus(t, last ? 9.5 : 11); sfx.beat(); buzz(30); await wait(last ? 0.45 : 0.2); } else this.focus(t);
@@ -121,7 +124,7 @@ export class World {
       await tween(d, k2 => { const h = Math.sin(k2 * Math.PI); p.root.p = [lerp(a[0], b[0], k2), b[1] + h * hop, lerp(a[2], b[2], k2)]; p.root.s = [this.ps * (1 - h * 0.05), this.ps * (1 + h * 0.09), this.ps * (1 - h * 0.05)]; });
       p.root.scale(this.ps); p.pos = t; this.tiles[t].bump = slow ? 1.6 : 1; sfx.step(n++); this.puff(b, slow ? 8 : 3, slow ? 0.16 : 0.1); onStep?.(t);
       if (slow && last) { this.rumble(0.18); buzz(60); await tween(0.18, k2 => { const s2 = 1 + Math.sin(k2 * Math.PI) * 0.18; p.root.s = [this.ps * s2, this.ps / s2, this.ps * s2]; }); p.root.scale(this.ps); }
-    } this.tidy();
+    } p.walk = 0; this.tidy();
   }
   flying = false;
   async fly(i: number, to: number) {
@@ -148,7 +151,7 @@ export class World {
   setTile(i: number, owner: number | null, level: number) { const tv = this.tiles[i]; if (TILES[i].kind !== 'land' && TILES[i].kind !== 'spot') return; tv.base.tint = owner === null ? hex('#f4efe2') : hex(M.OWNER[owner]); tv.owner = owner; this.ringOf(tv, owner); tv.level = owner === null ? -1 : level; this.fill(tv, i); }
   private fill(tv: TileView, i: number) { tv.lot.kids = []; if (tv.owner === null) return; if (TILES[i].kind === 'spot') { const f = new Node3(this.flagMesh ??= this.r.node(M.spotFlag).mesh); f.p = [0.36, 0, 0.12]; f.tint = hex(M.OWNER[tv.owner]); tv.lot.attach(f); return; } tv.lot.attach(...this.parts(tv.level, (TILES[i] as any).color, this.looks[tv.owner]?.land).map((m, k) => { const n = new Node3(m); if (tv.level === 0 && k === 1) n.tint = hex(M.OWNER[tv.owner!]); return n; })); }
   async build(i: number, owner: number, from: number, level: number) {
-    const tv = this.tiles[i]; this.focus(i, 12.5); this.tint(tv, owner); const wp = M.local(i, 0, -0.36, 0.4);
+    const tv = this.tiles[i]; this.focus(i, 12.5, level >= 3); this.tint(tv, owner); const wp = M.local(i, 0, -0.36, 0.4);
     if (level === 0) { tv.level = 0; this.fill(tv, i); const ks = tv.lot.kids; sfx.build(0); await tween(0.5, k => ks.forEach(n => n.scale(Math.max(0.01, ease.back(k))))); this.puff(wp, 8, 0.16); return; }
     const c = this.craneM; c.show = true; c.p = M.local(i, 0.42, -0.62, 0.3); c.r[1] = M.tileRot(i); await tween(0.35, k => c.scale(Math.max(0.01, ease.back(k))));
     let note = 0; for (let lv = Math.max(1, from + 1); lv <= level; lv++) {
