@@ -2,7 +2,7 @@
 import { NET, api, wipe, token } from './store.ts';
 
 export const OPERATOR = '株式会社スターストラック';
-export const CONTACT = 'info@star-struck.site';
+export const CONTACT = 'star.struck.hy@gmail.com';
 const DATE = '2026年12月12日';
 
 export const TERMS = `<h3>利用規約</h3>
